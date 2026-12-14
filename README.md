@@ -1,0 +1,1 @@
+# shells-ai-skill-pack
