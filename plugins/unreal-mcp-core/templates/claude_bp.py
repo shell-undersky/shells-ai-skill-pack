@@ -84,9 +84,16 @@ async def dsl(bp_path, scope=''):
     return r['dsl']
 
 
+def _obj(path):
+    """'/Game/A/B' -> '/Game/A/B.B' (object path); object paths pass through."""
+    return path if '.' in path.rsplit('/', 1)[-1] else path + '.' + path.rsplit('/', 1)[-1]
+
+
 async def cdo(bp_path, props):
-    """Class-default values (e.g. abilityTags, activationBlockedTags, EquipAbilityClass)."""
-    obj = await _call(BT + 'GetDefaultObject', blueprint=_ref(bp_path))
+    """Class-default values (e.g. abilityTags, activationBlockedTags, EquipAbilityClass).
+    bp_path: package or object path. camelCase names only: BP variables with spaces
+    ('Gameplay Effect Class') fail here; read them with cdo_obj(...).get_editor_property(name)."""
+    obj = await _call(BT + 'GetDefaultObject', blueprint=_ref(_obj(bp_path)))
     return await props_of(_path(obj), props)
 
 
@@ -261,20 +268,32 @@ async def schemas(bp_pkg, node_types, chars=700):
 async def dsl_write(bp_pkg, dsl_file, scope='EventGraph', do_save=True):
     """Apply a DSL document from a file (BlueprintDslToolset.Write), compile, and save only
     if the compile is clean. Returns a short dict: write warnings / error text, compile result.
-    A failed Write changes nothing. bp_pkg: package path (/Game/.../GA_X)."""
+    A failed Write changes nothing. bp_pkg: package path (/Game/.../GA_X).
+    Writes upsert: only the events/functions in the text are replaced, the rest is kept.
+    A (fn X ...) needs an existing graph X: create it first with add_functions(); write
+    functions with scope='' (the whole Blueprint)."""
     src = open(dsl_file, encoding='utf-8').read()
     try:
         r = await _call(DSL + 'Write', assetPath=bp_pkg, scope=scope, dsl=src)
     except Exception as e:
         return {'error': str(e)[:2500]}
     name = bp_pkg.rsplit('/', 1)[-1]
-    res = {'warnings': r.get('warnings'), 'compile': await compile(bp_pkg + '.' + name)}
+    # Write upserts per entry: every untouched event/function yields a 'kept (writes upsert)' warning; drop that noise.
+    warns = [w for w in (r.get('warnings') or []) if 'writes upsert' not in w]
+    res = {'warnings': warns, 'compile': await compile(bp_pkg + '.' + name)}
     if do_save and not res['compile']:
         res['saved'] = save(bp_pkg)
     return res
 
 
 # ---------- sync helpers (no MCP round trip; plain unreal Python API) ----------
+
+def cdo_obj(bp_path):
+    """The Python CDO object of a Blueprint (package or object path), no MCP round trip.
+    Use instead of EditorAssetLibrary.load_blueprint_class, which returned None for a character BP."""
+    import unreal
+    return unreal.get_default_object(unreal.load_asset(_obj(bp_path).split('.')[0]).generated_class())
+
 
 def find(name, cls=''):
     """Package paths of assets named `name` under /Game (optionally only class `cls`,
@@ -419,7 +438,7 @@ async def add_vars(bp_obj, specs):
     out = {}
     for name, type_name, default, editable in specs:
         try:
-            opts = {'defaultValue': str(default)} if default != '' else {}
+            opts = {'defaultValue': str(default)} if default not in ('', None) else {}  # None -> no default (object refs reject 'None')
             await _call(BT + 'AddVariable', blueprint=bp_obj, variableName=name, typeName=type_name, options=opts)
             if editable:
                 await _call(BT + 'SetVariableInstanceEditable', blueprint=bp_obj, variableName=name, bInstanceEditable=True)
@@ -427,6 +446,20 @@ async def add_vars(bp_obj, specs):
         except Exception as e:
             out[name] = str(e)[:150]
     return out
+
+
+def add_functions(bp_path, names):
+    """Create empty function graphs (needed before dsl_write of (fn ...)); skips existing.
+    bp_path: package path. Compiles; returns the names created."""
+    import unreal
+    bp = unreal.load_asset(bp_path)
+    made = []
+    for n in names:
+        if unreal.BlueprintEditorLibrary.find_graph(bp, n) is None:
+            unreal.BlueprintEditorLibrary.add_function_graph(bp, n)
+            made.append(n)
+    unreal.BlueprintEditorLibrary.compile_blueprint(bp)
+    return made
 
 
 async def exec_links(bp_obj, ref_parts, graph_name='EventGraph'):

@@ -16,3 +16,8 @@ Rules and traps:
 - `ACharacter::SetAnimRootMotionTranslationScale` is not a UFUNCTION, so the DSL can't call it. Control root-motion distance with `Montage_SetPosition` / play rate, or add a BlueprintCallable wrapper in the project's character class.
 - GameplayCueNotify (Burst/Looping) placement `AttachToTarget` on a Character attaches to the **Mesh**, not the capsule (`CueParameters.TargetAttachComponent` overrides). Hiding the mesh with `propagate` hides the cue's effects too. Use `DoNotAttach` + the cue `Location` for effects that must outlive a hidden body.
 - `K2_OnEndAbility` is an override entry (`(event `self.K2_OnEndAbility` (params (bWasCancelled)) ...)`), not a callable node.
+
+- **Writes upsert per entry** (verified 2026-12-14): only the events/functions present in the text are replaced; every other entry is kept (each one yields a "kept (writes upsert)" warning, which `h.dsl_write` filters out). So adding one input event or replacing one event body is safe on a big character graph — no need to round-trip the whole EventGraph. Delete an entry with `(event X :!delete)`.
+- `(fn X ...)` fails with `fn-graph-missing` unless graph `X` exists: create it with `h.add_functions(pkg, [names])`, then write with `scope=''` (whole Blueprint).
+- Defaulted params are omitted on read-back (`(self.ArrangeWeapons false)` = `false false`), not lost.
+- Prefer shared functions over repeated node chains: one `AttachWeapon(Weapon, Socket)` + one `ArrangeWeapons(...)` replaced attach chains in four events (user preference: reuse code, avoid duplicated nodes/functions).
