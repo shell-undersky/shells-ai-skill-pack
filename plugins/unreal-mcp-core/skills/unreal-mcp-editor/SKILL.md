@@ -1,0 +1,95 @@
+---
+name: unreal-mcp-editor
+description: Use this skill before any work that reads or changes the open Unreal Editor through the unreal-mcp server (UE 5.9 native MCP) — Blueprints, GameplayAbilities/Effects, class defaults, assets, materials, the output log, PIE runtime state. Covers how to call the tools, batching several steps into one Python script with the claude_bp.py helper module, what the tools can and can't do (verified 2026-12-13), and the gotchas.
+---
+
+# Working with the editor through unreal-mcp
+
+The editor is driven through UE5.9's native MCP server (`unreal-mcp`, `http://127.0.0.1:8000/mcp`, registered by this plugin). It only answers while the editor is open. Never rebuild or restart the editor yourself — ask the user.
+
+Project-specific facts (asset folders, main Blueprints, the docs map) belong in the project's `CLAUDE.md`; read the paths from there instead of guessing.
+
+## 0. Setup: the helper module
+
+The batching below needs `claude_bp.py` in the project's `Content/Python/` (that folder is on the editor's Python `sys.path`). If `Content/Python/claude_bp.py` is missing, copy `templates/claude_bp.py` from this plugin (two folders up from this skill's base directory) into it, after asking the user. The project copy is the one the editor runs: add project helpers there, and port generic ones back to the plugin's template.
+
+## 1. Batch first: one script instead of many calls
+
+Every separate tool call is a background round trip, calls can't run in parallel, and raw results are large JSON. Default to **one `execute_python` call** that does all the steps with the helper `Content/Python/claude_bp.py` and returns only a short summary. Use a single direct tool call only for one cheap step, or to debug a script that failed.
+
+```
+call_tool(toolset_name='editor_toolset.toolsets.python_scripting.PythonScriptingTools',
+          tool_name='execute_python',
+          arguments={'script': {'language': 'Python', 'content': SCRIPT}})
+```
+
+**The call almost always goes to the background ("moved to the background as task …"). Then stop: end the message, or do independent non-editor work. Do NOT call `ReadNotifications` to wait for it** — it returns "No queued notifications", and each such poll re-reads the whole context. The result arrives by itself as a task notification. Measured on one ability rework (2026-12-14): 50 polls out of 152 API calls at ≈ 200k context, ≈ 10M tokens of cache read wasted.
+
+Script header — two lines; add `import importlib` + `importlib.reload(h)` before `bind` only after editing `claude_bp.py` in this editor session (imports only at top level; `unreal` and `call_tool` are pre-injected; the last expression is the return value; `print` goes to LogPython, not the result):
+
+```python
+import claude_bp as h      # Content/Python is on sys.path automatically
+h.bind(call_tool)
+
+ga = '/Game/Abilities/GA_Example.GA_Example'
+{'cdo': await h.cdo(ga, ['instancingPolicy', 'activationBlockedTags']),
+ 'apply': await h.nodes(h.graph(ga), title='Apply')}
+```
+
+Helpers (all `await`; see the module docstring):
+- write helpers for repeated steps: `add_vars(bp_obj, [(name, type, default, instance_editable), ...])` (AddVariable + SetVariableInstanceEditable, skips existing), `exec_links(bp_obj, ['WaitDelay', ...])` (exec in/out links of nodes whose ref contains any substring; check this after every DSL write that has latent nodes)
+- read: `graphs`, `graph`, `dsl`, `cdo`, `props_of`, `list_props`, `nodes` (one line per pin: `idx:name=value <-> Node#idx`), `find_ref` (top N), `referencers` (asset registry; package or object path), `dsl_grep(bp, regex)` (only matching DSL lines + context — use instead of dumping a whole BP), `schemas(bp_pkg, [node types])` (DSL schemas of several nodes in one call — check unfamiliar nodes' pin names with it **before** the first DSL write), `log` (default: only Warning/Error/Failed lines; `pattern=''` for all), `asc` (PIE tags/effects of an actor)
+- sync, no MCP round trip: `strip_root_rotation(seq_pkg, new_name)` (copy of an AnimSequence with a translation-only root, rotation baked into the root's children, plus a montage. For Mixamo retargets whose root tumbles, which makes root motion turn the character. Written from a script verified on a dash roll, 2026-12-14; the helper itself is not re-run yet), `find(name, cls)` (asset package paths), `mat_diagnose(path)` (failing material nodes with their named input tree, landscape layers — one call), `live_fx()` (active Niagara/Cascade/decal components in PIE)
+- Before writing DSL, read `dsl-write.md` next to this skill (rules and traps of `BlueprintDslToolset.Write`). Don't call `BlueprintDslToolset.Docs`: it returns ~33k chars that then ride along in every later call of the session.
+- write: `dsl_write(bp_pkg, dsl_file, scope='EventGraph')` (BlueprintDslToolset.Write from a file, then compile; saves only if the compile is clean; a failed Write changes nothing — the cheapest way to rebuild a graph), `create`, `connect` (by pin names), `set_pins`, `set_props` (any object/CDO property by dotted path), `delete`, `compile`, `save` — write helpers are not yet battle-tested; check the result of the first use.
+
+If a pattern repeats, add a helper to `claude_bp.py` instead of re-writing it inline. Keep each script short.
+
+## 2. Direct tool calls (when not batching)
+
+- `call_tool` takes `toolset_name` and a **short** `tool_name` separately: `toolset_name='BlueprintToolsets.BlueprintToolset', tool_name='GetNodeInfos'`. The full dotted name in `tool_name` fails with "not found". (Inside Python, `call_tool` takes the full dotted name.)
+- **One call at a time.** Parallel calls are rejected with "editor is running a slow task". Retry after the previous one finishes.
+- Results often arrive later as a task notification — don't poll.
+- Paths: take asset folders from the project's `CLAUDE.md`; `/Game/` path matching is case-insensitive. Object paths: `/Game/.../GA_X.GA_X`; class default object: `/Game/.../GA_X.Default__GA_X_C`; graph: `/Game/.../GA_X.GA_X:EventGraph`.
+
+Useful toolsets: `BlueprintToolsets.BlueprintToolset`, `BlueprintToolsets.BlueprintDslToolset`, `EditorToolset.ObjectToolset`, `EditorToolset.AssetToolset`, `GASToolsets.AbilitySystemInspectorToolset`, `Engine.LogSubsystem`, `LiveCodingToolset.LiveCodingToolset`, `InputToolset.InputToolset`, `AIModuleToolset.BehaviorTreeToolset`, `GameplayTagsToolset.GameplayTagsToolset`.
+
+## 3. What works (verified 2026-12-13)
+
+| Need | How |
+|---|---|
+| GA class defaults (Ability/Activation tags, Instancing, Cost/Cooldown) | `GetDefaultObject` → `ObjectToolset.GetProperties` (camelCase names: `abilityTags`, `activationBlockedTags`, `instancingPolicy`, `costGameplayEffectClass`) |
+| Native C++ properties set on a BP (e.g. `EquipAbilityClass`) | same, on `Default__BP_X_C` |
+| GE modifiers, duration, components | `GetProperties` on the GE CDO: `durationPolicy`, `modifiers[0]`, `gEComponents` |
+| Graph logic incl. pin literals | `BlueprintDslToolset.Read` (prints literals inline) |
+| Local macro graphs | `ListGraphs` |
+| Any palette node (ASC calls, AbilityTasks, Break structs, SpawnActor) | `FindNodeReferences` → `CreateNode`. Refs: `AbilitySystemComponent.TryActivateAbilitiesByTag`, `AbilityTask_PlayMontageAndWait.CreatePlayMontageAndWaitProxy`, `break GameplayEventData`, `\|SpawnActorFromClass` |
+| ExposeOnSpawn variable | `SetVariableFlags {bExposeOnSpawn: true}` + `SetVariableInstanceEditable`, then `CompileBlueprint` |
+
+So: no need to move GAS logic to C++ because of tooling, and no need to ask the user to read class-default / GE / pin values from the editor panel.
+
+## 4. Gotchas
+
+- `BlueprintToolset.AddVariable` / `SetVariableInstanceEditable` take `blueprint=<object path>` (`/Game/.../GA_X.GA_X`), not `assetPath`. They return None on success. Use `h.add_vars`.
+- `AnimSequence.notifies` is protected in Python: reading it throws. Read root/bone motion with `AnimationLibrary.get_bone_pose_for_time(seq, bone, t, False)`; `pose_b * pose_root` = component space.
+- `BlueprintDslToolset.Read` fails on Blueprint **macro libraries** with local-variable nodes ("cannot resolve Local Vector"). Read them with `h.nodes(h.graph(lib, '<macro name>'))`.
+- Engine C++ source for checking GAS internals (e.g. how a cue picks its spawn transform): `<Engine>/Plugins/Runtime/GameplayAbilities/Source/`. Take the engine path from the project's `CLAUDE.md`, or ask the user once and record it there. Don't search the drives for it; that search took 3 min.
+- `h.cdo(cue, ['burstEffects'])` returns ≈ 10k chars (every placement/spawn-condition struct). Ask for the field you need: `burstEffects.burstParticles[0].niagaraSystem`, `defaultPlacementInfo.attachPolicy`.
+- An **existing** `SpawnActorFromClass` node does not pick up a new ExposeOnSpawn pin (and can drop links made through MCP) after the spawned class is changed and recompiled. Check with `GetNodeInfos`; delete and recreate the node if the pin is missing. Re-check every MCP-made link on spawn nodes after the user recompiles the spawned class.
+- Python `set_editor_property` refuses EditDefaultsOnly fields (e.g. a GameplayCueNotify's `burstEffects.burstParticles[0].niagaraSystem`): write them with `h.set_props(cdo_path, {'dotted.path[0].field': value})` (ObjectToolset.SetProperties).
+- After such a write `EditorAssetLibrary.save_asset` returns False and writes nothing; save with `h.save(asset_path)` (`EditorLoadingAndSavingUtils.save_packages`).
+- Broken material ("Failed to compile Material… Default Material will be used" in LogMaterial): `unreal.MaterialEditingLibrary.get_material_error_expressions(mat)` returns the failing nodes; walk inputs with `get_inputs_for_material_expression`, edit with `create_material_expression` / `connect_material_expressions`, then `recompile_material` and `h.save`. Typical 5.3 → 5.6+ breaks: mismatched vector widths into Power/arithmetic nodes; empty unnamed (`None`) layers in a `LandscapeLayerBlend` (edit its `layers` array).
+- `SetPinValue` refuses `Name (by ref)` pins (e.g. Blackboard `KeyName`): feed them from a `KismetSystemLibrary.MakeLiteralName` node and set its `Value` instead.
+- Ability graphs are named `Gameplay Ability Graph`, not `EventGraph`: `h.graph(ga, 'Gameplay Ability Graph')`.
+- `h.nodes(title=...)` matches the node's display title, not its object name or ref. To find a node, list with `with_pins=False` and filter on `node`/`ref`.
+- PIE runtime reads: `unreal.AIBlueprintHelperLibrary` isn't exposed to Python. Use `controller.get_component_by_class(unreal.BlackboardComponent)` / `unreal.AIPerceptionComponent`. Blackboard key names come from `h.props_of(bb_asset_path, ['keys'])`.
+- `BlueprintDslToolset.Read` skips nodes not wired into an exec chain — use `FindNodes`/`GetNodeInfos` for loose nodes. An interface/custom event that shows in the DSL with **params but no body** is a red flag: list the graph's nodes and look for an orphaned Set/Call node that used to hang off it (found this way: an interface event whose Set node had come loose in a character Blueprint).
+- Path forms: `h.dsl` takes the package path (`/Game/.../BP_X`; `scope=` only accepts graph names, not functions shown inline); `h.graph` needs the object path (`/Game/.../BP_X.BP_X`). Character graphs are `EventGraph`; ability graphs vary (`Gameplay Ability Graph` or `EventGraph`) — check with `h.graphs`.
+- GAS isn't exposed to Python (`AbilitySystemBlueprintLibrary`, `bp_apply_gameplay_effect_to_self`, `try_activate_ability_by_class` are missing) and `AbilitySystemInspectorToolset` is read-only — abilities can't be triggered from a script; ask the user to press the input and read the log/state afterwards.
+- Retargeted Mixamo animations can carry the body's tumble on the **root** bone (check `AnimationLibrary.get_bone_pose_for_time(seq,'root',t,False).rotation`). With root motion on, that rotation turns the character, and translation is applied in the rotated frame, so the move goes sideways. Fix with `h.strip_root_rotation`. `EditorAssetLibrary.duplicate_asset` silently returns nothing on these assets; use `AssetToolsHelpers.get_asset_tools().duplicate_asset(name, folder, obj)`.
+- Animation montages: section names via `m.get_num_sections()` / `m.get_section_name(i)`; segments via `slot_anim_tracks[i].anim_track.anim_segments` (`anim_reference`, `start_pos`). `compositeSections` (section times) can't be read in the editor — in PIE use `anim_instance.montage_play(m, 0.0001)` + `montage_jump_to_section(name, m)` + `montage_get_position(m)`. Notify timing: untested.
+- Tracking something that happens on a key press: register a temporary `unreal.register_slate_post_tick_callback` that logs only on change and unregisters itself after N seconds (keep the handle on `builtins`), then read `h.log(pattern=...)`.
+
+## 5. Safety
+
+Ask the user before creating, changing or deleting project assets. Test risky writes on a scratch Blueprint in `/Game/__ClaudeScratch` and delete the folder afterwards. After any change, update the project docs (the `ue-doc-sync:bp-doc-sync` skill, if installed).

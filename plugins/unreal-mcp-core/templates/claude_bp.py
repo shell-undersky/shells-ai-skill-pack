@@ -1,0 +1,443 @@
+"""
+claude_bp — compact batch helpers for driving the editor through unreal-mcp.
+
+Why: every separate MCP call is a round trip, and raw tool results are large JSON.
+Run several steps inside ONE `execute_python` call and return only a short summary.
+
+Usage inside execute_python (call_tool is injected into the script namespace,
+so pass it in once with bind()):
+
+    import claude_bp as h          # Content/Python is on sys.path already
+    h.bind(call_tool)
+    # after editing this file: import importlib; importlib.reload(h) before bind
+
+    bp = '/Game/Abilities/GA_Example.GA_Example'
+    {
+        'cdo':   await h.cdo(bp, ['instancingPolicy', 'activationBlockedTags']),
+        'nodes': await h.nodes(h.graph(bp, 'EventGraph'), title='Apply'),
+    }
+
+All helpers are async (await them). Every result is plain, short Python data.
+"""
+
+import json
+
+_ct = None
+
+BT = 'BlueprintToolsets.BlueprintToolset.'
+DSL = 'BlueprintToolsets.BlueprintDslToolset.'
+OBJ = 'EditorToolset.ObjectToolset.'
+ASSET = 'EditorToolset.AssetToolset.'
+GAS = 'GASToolsets.AbilitySystemInspectorToolset.'
+LOG = 'Engine.LogSubsystem.'
+
+
+def bind(call_tool):
+    """Store the call_tool function the script namespace provides."""
+    global _ct
+    _ct = call_tool
+
+
+async def _call(tool, **kw):
+    if _ct is None:
+        raise RuntimeError('call h.bind(call_tool) first')
+    r = await _ct(tool, **kw)
+    if isinstance(r, dict) and 'returnValue' in r and len(r) == 1:
+        return r['returnValue']
+    return r
+
+
+def _ref(path):
+    return {'refPath': path}
+
+
+def _path(obj):
+    if isinstance(obj, dict):
+        return obj.get('refPath', '')
+    return str(obj)
+
+
+def _short(path):
+    """'/Game/X/GA.GA:EventGraph.K2Node_CallFunction_3' -> 'K2Node_CallFunction_3'."""
+    return path.rsplit('.', 1)[-1].rsplit(':', 1)[-1]
+
+
+# ---------- paths ----------
+
+def graph(bp_path, graph_name='EventGraph'):
+    """Graph reference path. Abilities made from GameplayAbility use 'Gameplay Ability Graph'
+    when created by the GA factory; plain BPs use 'EventGraph'. Use graphs() to check."""
+    return f'{bp_path}:{graph_name}'
+
+
+async def graphs(bp_path):
+    """Graph names of a Blueprint (functions, macros, event graphs)."""
+    r = await _call(BT + 'ListGraphs', blueprint=_ref(bp_path))
+    return [_path(g).rsplit(':', 1)[-1] for g in r]
+
+
+# ---------- reading ----------
+
+async def dsl(bp_path, scope=''):
+    """Whole graph (or 'Graph' / 'Graph/Entry') as compact DSL text. Skips unwired nodes."""
+    r = await _call(DSL + 'Read', assetPath=bp_path, scope=scope)
+    return r['dsl']
+
+
+async def cdo(bp_path, props):
+    """Class-default values (e.g. abilityTags, activationBlockedTags, EquipAbilityClass)."""
+    obj = await _call(BT + 'GetDefaultObject', blueprint=_ref(bp_path))
+    return await props_of(_path(obj), props)
+
+
+async def props_of(obj_path, props):
+    """Property values of any object path (CDO, actor, component), as a dict."""
+    r = await _call(OBJ + 'GetProperties', instance=_ref(obj_path), properties=list(props))
+    return json.loads(r) if isinstance(r, str) else r
+
+
+async def list_props(obj_path, name_filter='', depth=1):
+    r = await _call(OBJ + 'ListProperties', instance=_ref(obj_path), nameFilter=name_filter, maxDepth=depth)
+    return r
+
+
+def _pin_line(p):
+    s = p['name']
+    if p.get('value'):
+        s += '=' + p['value']
+    if p.get('connectedPins'):
+        s += ' <-> ' + ','.join(f"{_short(_path(c['node']))}#{c['indexId']}" for c in p['connectedPins'])
+    return s
+
+
+async def nodes(graph_path, title='', with_pins=True, limit=40):
+    """Compact node list: name, reference and (optionally) one line per pin with value/links.
+    Pins are listed as 'in[i] name=value <-> Node#idx'."""
+    found = await _call(BT + 'FindNodes', graph=_ref(graph_path), title=title)
+    found = found[:limit]
+    if not found:
+        return []
+    infos = await _call(BT + 'GetNodeInfos', nodes=found)
+    out = []
+    for n in infos:
+        item = {'node': _short(_path(n['node'])), 'ref': n.get('reference', '')}
+        if with_pins:
+            item['in'] = [f"{p['pinId']['indexId']}:{_pin_line(p)}" for p in n.get('inputPins', [])]
+            item['out'] = [f"{p['pinId']['indexId']}:{_pin_line(p)}" for p in n.get('outputPins', [])]
+        out.append(item)
+    return out
+
+
+async def find_ref(graph_path, query, limit=5):
+    """Top node references the graph can create for a query: [(reference, palette name)]."""
+    r = await _call(BT + 'FindNodeReferences', graph=_ref(graph_path), query=query)
+    return [(m['reference'], m['paletteName']) for m in r[:limit]]
+
+
+async def referencers(asset_path):
+    """Packages that reference asset_path (package or object path). Uses the asset registry
+    directly: AssetToolset.GetReferencers rejected valid paths ('Asset or folder does not exist')."""
+    import unreal
+    pkg = asset_path.split('.', 1)[0]
+    ar = unreal.AssetRegistryHelpers.get_asset_registry()
+    refs = ar.get_referencers(pkg, unreal.AssetRegistryDependencyOptions())
+    return sorted(str(r) for r in (refs or []))
+
+
+async def dsl_grep(bp_path, pattern, before=3, after=8, chars=4000):
+    """Only the DSL lines matching regex `pattern`, with context — instead of dumping a whole
+    Blueprint's DSL. bp_path: package path (/Game/.../BP_X) or object path."""
+    import re
+    d = await dsl(bp_path.split('.', 1)[0])
+    ls = d.split('\n')
+    rx = re.compile(pattern)
+    keep = sorted({j for i, l in enumerate(ls) if rx.search(l)
+                   for j in range(max(0, i - before), min(len(ls), i + after + 1))})
+    out, prev = [], None
+    for j in keep:
+        if prev is not None and j != prev + 1:
+            out.append('  ...')
+        out.append(ls[j][:220])
+        prev = j
+    return '\n'.join(out)[:chars]
+
+
+PROBLEMS = 'Warning|Error|Failed'
+
+
+async def log(category='', pattern=PROBLEMS, n=30, chars=300):
+    """Last n log lines, filtered by category and regex. Default pattern keeps only
+    warnings/errors/failures — pass pattern='' for everything (noisy: texture builds etc.)."""
+    return await _call(LOG + 'GetLogEntries', logCategory=category, pattern=pattern,
+                       maxEntries=n, maxCharsPerEntry=chars)
+
+
+async def asc(actor_path):
+    """Runtime ASC state of an actor during PIE: tags and active effects (compact)."""
+    tags = await _call(GAS + 'GetActiveTags', actor=_ref(actor_path))
+    effects = await _call(GAS + 'GetActiveEffects', actor=_ref(actor_path))
+    return {'tags': tags,
+            'effects': [f"{e['effectName']} x{e['stackCount']} {e['remainingDuration']:.1f}s {e['grantedTags']}"
+                        for e in effects]}
+
+
+# ---------- writing (ask the user before touching project assets) ----------
+
+async def _pin_id(node_path, pin_name, direction):
+    info = (await _call(BT + 'GetNodeInfos', nodes=[_ref(node_path)]))[0]
+    key = 'inputPins' if direction == 'EGPD_Input' else 'outputPins'
+    for p in info[key]:
+        if p['name'] == pin_name:
+            return p['pinId']
+    names = [p['name'] for p in info[key]]
+    raise KeyError(f'{_short(node_path)} has no {key[:-4]} pin {pin_name!r}; has {names}')
+
+
+async def create(graph_path, specs):
+    """Create nodes. specs: [(reference, x, y), ...] -> list of full node paths."""
+    out = []
+    for ref, x, y in specs:
+        r = await _call(BT + 'CreateNode', graph=_ref(graph_path), reference=ref, pos={'x': x, 'y': y})
+        out.append(_path(r))
+    return out
+
+
+async def connect(links):
+    """Wire pins by name. links: [(out_node_path, out_pin, in_node_path, in_pin), ...]."""
+    done = []
+    for a, ap, b, bp in links:
+        o = await _pin_id(a, ap, 'EGPD_Output')
+        i = await _pin_id(b, bp, 'EGPD_Input')
+        await _call(BT + 'ConnectPins', outputPin=o, inputPin=i)
+        done.append(f'{_short(a)}.{ap} -> {_short(b)}.{bp}')
+    return done
+
+
+async def set_pins(node_path, values):
+    """Set input pin defaults by name: {'Class': '/Game/.../BP_X.BP_X_C', 'Radius': '100'}."""
+    for name, value in values.items():
+        pid = await _pin_id(node_path, name, 'EGPD_Input')
+        await _call(BT + 'SetPinValue', pin=pid, value=str(value))
+    return list(values)
+
+
+async def delete(node_paths):
+    for n in node_paths:
+        await _call(BT + 'DeleteNode', node=_ref(n))
+    return len(node_paths)
+
+
+async def set_props(obj_path, values):
+    """Write properties on any object (CDO, actor, component). values: {'a.b[0].c': v};
+    use this for EditDefaultsOnly fields that Python set_editor_property refuses."""
+    return await _call(OBJ + 'SetProperties', instance=_ref(obj_path), values=json.dumps(values))
+
+
+def save(asset_path):
+    """Save an asset's package to disk. EditorAssetLibrary.save_asset/save_loaded_asset
+    return False after an MCP SetProperties write (package not flagged dirty); this works."""
+    import unreal
+    obj = unreal.load_asset(asset_path)
+    return unreal.EditorLoadingAndSavingUtils.save_packages([obj.get_outermost()], False)
+
+
+async def compile(bp_path):
+    """Compile; returns [] when clean, else the error/warning lines."""
+    return await _call(BT + 'CompileBlueprint', blueprint=_ref(bp_path))
+
+
+async def schemas(bp_pkg, node_types, chars=700):
+    """DSL Schema of several node types in one go: {type: '(node ...)' or 'ERR ...'}.
+    bp_pkg: package path of any Blueprint (Schema needs an assetPath)."""
+    out = {}
+    for t in node_types:
+        try:
+            out[t] = str(await _call(DSL + 'Schema', assetPath=bp_pkg, nodeType=t))[:chars]
+        except Exception as e:
+            out[t] = 'ERR ' + str(e)[:300]
+    return out
+
+
+async def dsl_write(bp_pkg, dsl_file, scope='EventGraph', do_save=True):
+    """Apply a DSL document from a file (BlueprintDslToolset.Write), compile, and save only
+    if the compile is clean. Returns a short dict: write warnings / error text, compile result.
+    A failed Write changes nothing. bp_pkg: package path (/Game/.../GA_X)."""
+    src = open(dsl_file, encoding='utf-8').read()
+    try:
+        r = await _call(DSL + 'Write', assetPath=bp_pkg, scope=scope, dsl=src)
+    except Exception as e:
+        return {'error': str(e)[:2500]}
+    name = bp_pkg.rsplit('/', 1)[-1]
+    res = {'warnings': r.get('warnings'), 'compile': await compile(bp_pkg + '.' + name)}
+    if do_save and not res['compile']:
+        res['saved'] = save(bp_pkg)
+    return res
+
+
+# ---------- sync helpers (no MCP round trip; plain unreal Python API) ----------
+
+def find(name, cls=''):
+    """Package paths of assets named `name` under /Game (optionally only class `cls`,
+    e.g. 'NiagaraSystem', 'Material', 'Blueprint')."""
+    import unreal
+    ar = unreal.AssetRegistryHelpers.get_asset_registry()
+    f = unreal.ARFilter(package_paths=['/Game'], recursive_paths=True)
+    out = []
+    for a in ar.get_assets(f):
+        if str(a.asset_name) == name and (not cls or str(a.asset_class_path.asset_name) == cls):
+            out.append(str(a.package_name))
+    return out
+
+
+def _expr_desc(m, x, depth):
+    import unreal
+    if x is None:
+        return None
+    r = type(x).__name__.replace('MaterialExpression', '')
+    for prop in ('r', 'g', 'b', 'a', 'constant', 'parameter_name', 'const_a', 'const_b',
+                 'const_exponent', 'texture', 'input_name', 'material_function'):
+        try:
+            v = x.get_editor_property(prop)
+        except Exception:
+            continue
+        if v is not None and str(v) not in ('', 'None'):
+            r += f" {prop}={(v.get_name() if hasattr(v, 'get_name') else str(v))[:40]}"
+    if depth > 0:
+        kids = unreal.MaterialEditingLibrary.get_inputs_for_material_expression(m, x)
+        names = [str(n) for n in unreal.MaterialEditingLibrary.get_material_expression_input_names(x)]
+        if kids:
+            parts = [f"{names[i] if i < len(names) else i}:{_expr_desc(m, k, depth - 1)}"
+                     for i, k in enumerate(kids) if k is not None]
+            r += ' <- [' + ' | '.join(parts) + ']'
+    return r
+
+
+def mat_diagnose(path, depth=3):
+    """Why a material fails to compile, in one call: failing nodes with their input
+    tree (named pins, unconnected pins skipped), landscape layer lists, blend mode,
+    and the latest compile result. path: package path, e.g. '/Game/.../M_X'."""
+    import unreal
+    mel = unreal.MaterialEditingLibrary
+    m = unreal.load_asset(path)
+    mel.recompile_material(m)
+    bad = mel.get_material_error_expressions(m) or []
+    out = {'blend': str(m.get_editor_property('blend_mode')).split('.')[-1].split(':')[0],
+           'n_expr': mel.get_num_material_expressions(m),
+           'errors': [_expr_desc(m, e, depth) for e in bad]}
+    layers = [[str(L.get_editor_property('layer_name')) for L in e.get_editor_property('layers')]
+              for e in bad if type(e).__name__.startswith('MaterialExpressionLandscapeLayer')]
+    if layers:
+        out['landscape_layers'] = layers
+    return out
+
+
+def live_fx(only_active=True):
+    """PIE runtime: every Niagara/Cascade/decal component in the play world as
+    'Actor/Component: Asset attach=Parent' — check this FIRST for visual bugs at runtime."""
+    import unreal
+    w = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_game_world()
+    if not w:
+        return 'not in PIE'
+    out = []
+    for a in unreal.GameplayStatics.get_all_actors_of_class(w, unreal.Actor):
+        for c in a.get_components_by_class(unreal.NiagaraComponent):
+            if only_active and not c.is_active():
+                continue
+            asset = c.get_asset()
+            par = c.get_attach_parent()
+            out.append(f"{a.get_name()}/{c.get_name()}: {asset.get_name() if asset else None}"
+                       f" attach={par.get_name() if par else '-'}")
+        for c in a.get_components_by_class(unreal.ParticleSystemComponent):
+            if only_active and not c.is_active():
+                continue
+            t = c.get_editor_property('template')
+            out.append(f"{a.get_name()}/{c.get_name()}: CASCADE {t.get_name() if t else None}")
+        for c in a.get_components_by_class(unreal.DecalComponent):
+            dm = c.get_decal_material()
+            out.append(f"{a.get_name()}/{c.get_name()}: DECAL {dm.get_name() if dm else None}")
+    return out
+
+
+ROOT_CHILDREN = ('pelvis', 'ik_foot_root', 'ik_hand_root', 'interaction', 'center_of_mass')
+
+
+def strip_root_rotation(src_path, new_name, montage=True):
+    """Copy an AnimSequence and keep only the root bone's translation (rotation -> identity),
+    baking the old root rotation into the root's children so the pose is unchanged.
+    Use for Mixamo->Manny retargets whose root bone tumbles with the body: root motion
+    then turns the character and sends the motion sideways (seen on a dash roll, 2026-12-14).
+    src_path: package path of the sequence. Saves the copy (+ a montage when montage=True).
+    Returns {'seq', 'montage', 'max_pos_err_cm'}. Sync, no MCP round trip."""
+    import unreal
+    L = unreal.AnimationLibrary
+    folder = src_path.rsplit('/', 1)[0]
+    src = unreal.load_asset(src_path)
+    tools = unreal.AssetToolsHelpers.get_asset_tools()
+    # EditorAssetLibrary.duplicate_asset silently fails here; AssetTools works
+    dst = unreal.load_asset(f'{folder}/{new_name}.{new_name}') or tools.duplicate_asset(new_name, folder, src)
+    tracks = set(str(x) for x in L.get_animation_track_names(dst))
+    kids = [b for b in ROOT_CHILDREN if b in tracks]
+    V = lambda v: unreal.Vector3f(v.x, v.y, v.z)
+    Q = lambda q: unreal.Quat4f(q.x, q.y, q.z, q.w)
+    keys = {b: ([], [], []) for b in ['root'] + kids}
+    for f in range(L.get_num_keys(src)):
+        r = L.get_bone_pose_for_frame(src, 'root', f, False)
+        rinv = unreal.Transform(r.translation, unreal.Rotator(0, 0, 0), unreal.Vector(1, 1, 1)).inverse()
+        keys['root'][0].append(V(r.translation))
+        keys['root'][1].append(Q(unreal.Quat(0, 0, 0, 1)))
+        keys['root'][2].append(V(unreal.Vector(1, 1, 1)))
+        for b in kids:
+            nl = (L.get_bone_pose_for_frame(src, b, f, False) * r) * rinv  # component space -> under new root
+            keys[b][0].append(V(nl.translation)); keys[b][1].append(Q(nl.rotation)); keys[b][2].append(V(nl.scale3d))
+    ctrl = dst.controller
+    ctrl.open_bracket('Strip root rotation')
+    for b, (p, q, s) in keys.items():
+        ctrl.set_bone_track_keys(b, p, q, s)
+    ctrl.close_bracket()
+    err = 0.0
+    for i in range(5):
+        t = dst.get_play_length() * i / 4.0 * 0.999
+        o = L.get_bone_pose_for_time(src, 'pelvis', t, False) * L.get_bone_pose_for_time(src, 'root', t, False)
+        n = L.get_bone_pose_for_time(dst, 'pelvis', t, False) * L.get_bone_pose_for_time(dst, 'root', t, False)
+        err = max(err, (o.translation - n.translation).length())
+    save(dst.get_path_name())
+    out = {'seq': dst.get_path_name(), 'montage': None, 'max_pos_err_cm': round(err, 2)}
+    if montage:
+        f = unreal.AnimMontageFactory()
+        f.set_editor_property('source_animation', dst)
+        m = tools.create_asset(new_name + '_Montage', folder, unreal.AnimMontage, f)
+        save(m.get_path_name())
+        out['montage'] = m.get_path_name()
+    return out
+
+
+async def add_vars(bp_obj, specs):
+    """Add member variables. specs: [(name, type_name, default_str_or_'', instance_editable), ...]
+    type_name worded like the editor: 'Float', 'Boolean', 'Vector', 'Rotator',
+    'Array of Actor Object Reference'. bp_obj = object path '/Game/.../GA_X.GA_X'.
+    Returns {name: 'ok' | error text}. Compile afterwards (dsl_write does)."""
+    out = {}
+    for name, type_name, default, editable in specs:
+        try:
+            opts = {'defaultValue': str(default)} if default != '' else {}
+            await _call(BT + 'AddVariable', blueprint=bp_obj, variableName=name, typeName=type_name, options=opts)
+            if editable:
+                await _call(BT + 'SetVariableInstanceEditable', blueprint=bp_obj, variableName=name, bInstanceEditable=True)
+            out[name] = 'ok'
+        except Exception as e:
+            out[name] = str(e)[:150]
+    return out
+
+
+async def exec_links(bp_obj, ref_parts, graph_name='EventGraph'):
+    """Exec wiring of nodes whose ref contains any of ref_parts:
+    [(node, ref, [exec-in links], [then/On* out links])]. Use after a DSL write to check
+    that latent-node handlers and 'then' went where intended."""
+    ns = await nodes(graph(bp_obj, graph_name), limit=1000)
+    res = []
+    for n in ns:
+        if any(p in n['ref'] for p in ref_parts):
+            ins = [p for p in n['in'] if p.startswith('0:')]
+            outs = [p for p in n['out'] if '<->' in p and ('then' in p or ':On' in p or 'else' in p)]
+            res.append((n['node'], n['ref'], ins, outs))
+    return res

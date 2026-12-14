@@ -1,0 +1,40 @@
+{
+  "name": "unreal-skills",
+  "owner": {
+    "name": "shell-undersky"
+  },
+  "metadata": {
+    "description": "Claude Code skills for Unreal Engine 5 projects driven through the editor's native MCP server (unreal-mcp): editor automation, GAS audits, docs sync and token economy.",
+    "version": "0.1.0"
+  },
+  "plugins": [
+    {
+      "name": "unreal-mcp-core",
+      "source": "./plugins/unreal-mcp-core",
+      "description": "Drive the open Unreal Editor through UE 5.9's native MCP server: call format, batching with the claude_bp.py helper module, verified capabilities and gotchas. Registers the unreal-mcp server.",
+      "category": "development",
+      "keywords": ["unreal", "ue5", "mcp", "blueprint", "editor"]
+    },
+    {
+      "name": "unreal-gas",
+      "source": "./plugins/unreal-gas",
+      "description": "Trace and audit Gameplay Ability System abilities and effects through unreal-mcp without misreporting false bugs.",
+      "category": "development",
+      "keywords": ["unreal", "gas", "gameplay-ability-system", "debugging"]
+    },
+    {
+      "name": "ue-doc-sync",
+      "source": "./plugins/ue-doc-sync",
+      "description": "Keep a project's docs/ folder in step with Blueprint and C++ changes, using the topic-to-file map from the project's CLAUDE.md.",
+      "category": "productivity",
+      "keywords": ["docs", "documentation", "unreal", "blueprint"]
+    },
+    {
+      "name": "token-economy",
+      "source": "./plugins/token-economy",
+      "description": "Keep token use low (rules injected at session start) and measure afterwards where a task's tokens went, from the session transcript.",
+      "category": "productivity",
+      "keywords": ["tokens", "cost", "context", "review"]
+    }
+  ]
+}

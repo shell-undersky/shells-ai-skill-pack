@@ -1,1 +1,51 @@
 # shells-ai-skill-pack
+
+Claude Code plugin marketplace **`unreal-skills`**: skills for Unreal Engine 5 projects driven through the editor's native MCP server (`unreal-mcp`, UE 5.9).
+
+| Plugin | Contents |
+|---|---|
+| `unreal-mcp-core` | skill `unreal-mcp-editor` (call format, batching, verified capabilities, gotchas, `dsl-write.md`), the `unreal-mcp` server (`http://127.0.0.1:8000/mcp`), `templates/claude_bp.py` helper module |
+| `unreal-gas` | skill `gas-ability-audit` — trace GameplayAbilities/Effects through unreal-mcp |
+| `ue-doc-sync` | skill `bp-doc-sync` — keep `docs/` current; the topic → file map comes from the project's `CLAUDE.md` |
+| `token-economy` | skills `token-economy` (injected at every session start by a SessionStart hook) and `token-review` (+ `token_review.py`, measures a task's tokens from the transcript) |
+
+## Install
+
+```
+/plugin marketplace add shell-undersky/shells-ai-skill-pack
+/plugin install unreal-mcp-core@unreal-skills
+```
+
+Or per project, in `.claude/settings.json`:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "unreal-skills": {
+      "source": { "source": "github", "repo": "shell-undersky/shells-ai-skill-pack" }
+    }
+  },
+  "enabledPlugins": {
+    "unreal-mcp-core@unreal-skills": true,
+    "unreal-gas@unreal-skills": true,
+    "ue-doc-sync@unreal-skills": true,
+    "token-economy@unreal-skills": true
+  }
+}
+```
+
+Skills are namespaced by plugin: `unreal-gas:gas-ability-audit`, `unreal-mcp-core:unreal-mcp-editor`, `ue-doc-sync:bp-doc-sync`, `token-economy:token-review`.
+
+## Project setup
+
+- **`claude_bp.py`**: the editor runs the copy in the project's `Content/Python/`. Copy `plugins/unreal-mcp-core/templates/claude_bp.py` there once (the skill offers to). Port generic helpers back to the template.
+- **MCP server**: `unreal-mcp-core` registers `unreal-mcp`. If the project's own `.mcp.json` declares the same server, remove it there to avoid a duplicate.
+- **Docs map**: add a `## Docs map` section to the project's `CLAUDE.md` (change type → `docs/` file); `bp-doc-sync` has a starter table.
+- **Project facts** (asset folders, engine path, main Blueprints) go in the project's `CLAUDE.md`; the skills read them from there.
+
+## Develop
+
+```
+claude plugin validate .
+claude plugin validate plugins/<name>
+```
