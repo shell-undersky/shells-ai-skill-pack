@@ -621,3 +621,67 @@ def add_notify_state(anim_path, state_class, start, duration, track='Notifies'):
     ns = L.add_animation_notify_state_event(a, track, start, duration, cls)
     save(anim_path)
     return ns
+
+
+def watch_montages(seconds=40, cls_name='BP_ThirdPersonCharacter', tags=(), blocked=()):
+    """Sync. Start a PIE monitor: for `seconds`, log '[MonWatch] t=<s> <actor> <montage|->'
+    each time a character's active montage changes (LogPython). Start it, let the user play,
+    then read with log(pattern='MonWatch', n=200). Works if started before or during PIE.
+    Also logs, on change, the ASC's active effect count, attribute values and the counts of
+    `tags` (e.g. ('Character.State.Stunned',)) -- the ASC is readable from Python in 5.9.
+    `blocked`: ability tags to test with are_ability_tags_blocked -- an ability that blocks its
+    own tag (BlockAbilitiesWithTag) shows 'blk:<tag>' exactly while it is active."""
+    import builtins, time, unreal
+    old = getattr(builtins, '_claude_mon_watch', None)
+    if old:
+        unreal.unregister_slate_post_tick_callback(old)
+    t0 = time.time()
+    last = {}
+    tag_objs = []
+    for tg in tags:
+        o = unreal.GameplayTag()
+        o.import_text(f'(TagName="{tg}")')
+        tag_objs.append((tg, o))
+    blk_objs = []
+    for tg in blocked:
+        c = unreal.GameplayTagContainer()
+        c.import_text(f'(GameplayTags=((TagName="{tg}")))')
+        blk_objs.append((tg, c))
+
+    def tick(dt):
+        t = time.time() - t0
+        if t > seconds:
+            unreal.unregister_slate_post_tick_callback(builtins._claude_mon_watch)
+            builtins._claude_mon_watch = None
+            unreal.log('[MonWatch] stopped')
+            return
+        world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_game_world()
+        if not world:
+            return
+        for a in unreal.GameplayStatics.get_all_actors_of_class(world, unreal.Character):
+            if cls_name not in a.get_class().get_name():
+                continue
+            ai = a.mesh.get_anim_instance()
+            m = ai.get_current_active_montage() if ai else None
+            name = m.get_name() if m else '-'
+            asc = a.get_component_by_class(unreal.AbilitySystemComponent)
+            if asc:
+                extra = [f'fx={len(asc.get_active_effects(unreal.GameplayEffectQuery()))}']
+                for at in asc.get_all_attributes():
+                    v = asc.get_gameplay_attribute_value(at)
+                    v = v[0] if isinstance(v, tuple) else v
+                    extra.append(f'{at.export_text().split(".")[-1].rstrip(")")}={v:.0f}')
+                for tg, c in blk_objs:
+                    if asc.are_ability_tags_blocked(c):
+                        extra.append(f'blk:{tg.split(".")[-1]}')
+                for tg, obj in tag_objs:
+                    n = asc.get_gameplay_tag_count(obj)
+                    if n:
+                        extra.append(f'{tg.split(".")[-1]}={n}')
+                name += ' ' + ' '.join(extra)
+            if last.get(a.get_name()) != name:
+                last[a.get_name()] = name
+                unreal.log(f'[MonWatch] t={t:.2f} {a.get_name()} {name}')
+
+    builtins._claude_mon_watch = unreal.register_slate_post_tick_callback(tick)
+    return f'watching {seconds}s'
