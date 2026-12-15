@@ -51,3 +51,27 @@ Analyze the bug reports in the file above. Read it directly from disk — do NOT
 - The agent reads the JSON file directly from the path — it will NOT re-save it through Write tool, since that can corrupt mojibake bytes.
 - The agent never implements fixes, never commits. Its output is only the bugfix plan file.
 - After the agent completes, the user will tell you which items to implement (wave 1, wave 2, etc.).
+
+## After the plan is confirmed
+
+Show the plan and **wait for user confirmation** before implementing anything. Full reference: `docs/bugfix/bug-report-workflow.md`.
+
+Classification: **B** broken, **U** UX improvement, **N** new feature (only add to TODO.md as `[ ]`, never implement in this session).
+
+Implement in waves:
+- Wave 1: critical bugs (data loss, 500s, whole feature broken)
+- Wave 2: remaining bugs + incidental U-fixes in the same component
+- Wave 3: remaining U improvements, grouped by component
+
+After each fix: bump version, update arch files, mark `[x]` in TODO.md, commit.
+
+After each wave run `/larp-library:write-tests` for every B-fix that touched business logic:
+
+| Fixed component | Test type | Command |
+|-----------------|-----------|---------|
+| Backend endpoint / DB logic | pytest | `/larp-library:write-tests <endpoint or feature>` |
+| Mobile logic / model / service | flutter test | `/larp-library:write-tests mobile <feature>` |
+| Web Admin UI (JS/modal) | Playwright E2E | `/larp-library:write-tests E2E <feature>` |
+| Web Admin + backend endpoint | both | run both |
+
+Skip only for pure visual/CSS, text-only and doc-only changes. Tests go in the same commit as the fix or right after, never "next session".
