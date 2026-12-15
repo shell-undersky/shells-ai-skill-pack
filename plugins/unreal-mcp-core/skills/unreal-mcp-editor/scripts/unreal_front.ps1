@@ -1,0 +1,5 @@
+Add-Type 'using System; using System.Runtime.InteropServices; public class W3 { [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h,int c); [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h); }'
+$h=(Get-Process UnrealEditor | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1).MainWindowHandle
+if ([W3]::IsIconic($h)) { [void][W3]::ShowWindow($h,9) }
+[void][W3]::SetForegroundWindow($h); Start-Sleep -Milliseconds 500; "front: $([W3]::GetForegroundWindow() -eq $h)"
+if ([W3]::GetForegroundWindow() -ne $h) { $p=(Get-Process UnrealEditor | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1).Id; foreach ($i in 1..3) { [void](New-Object -ComObject WScript.Shell).AppActivate($p); Start-Sleep -Milliseconds 400; if ([W3]::GetForegroundWindow() -eq $h) { break } }; "front after AppActivate: $([W3]::GetForegroundWindow() -eq $h)" }
