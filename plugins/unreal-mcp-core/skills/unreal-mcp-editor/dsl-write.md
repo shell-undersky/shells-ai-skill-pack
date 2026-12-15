@@ -21,3 +21,5 @@ Rules and traps:
 - `(fn X ...)` fails with `fn-graph-missing` unless graph `X` exists: create it with `h.add_functions(pkg, [names])`, then write with `scope=''` (whole Blueprint).
 - Defaulted params are omitted on read-back (`(self.ArrangeWeapons false)` = `false false`), not lost.
 - Prefer shared functions over repeated node chains: one `AttachWeapon(Weapon, Socket)` + one `ArrangeWeapons(...)` replaced attach chains in four events (user preference: reuse code, avoid duplicated nodes/functions).
+- Call another Blueprint's function by its package path: `` (`/Game/.../BP_X.FuncName` (cast `/Game/.../BP_X` obj) args...) `` (verified from a GA calling the character, 2026-12-15). Math operators are `` `Utilities|Operators|Greater(>)` ``, `` `Utilities|Operators|Subtract` ``, `` `Utilities|Operators|Add` `` (the `KismetMathLibrary.Greater_DoubleDouble` names resolve to these); read-back shows them as `>`, `-`, `+`, `mod`.
+- To change one expression inside a big event: read the event, cut the balanced `(...)` after a known prefix in Python, wrap it, write only that event back; keep the original text in a file for rollback and compare handler counts after.

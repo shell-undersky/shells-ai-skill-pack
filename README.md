@@ -6,7 +6,7 @@ Claude Code plugin marketplace **`unreal-skills`**: skills for Unreal Engine 5 p
 |---|---|
 | `unreal-mcp-core` | skill `unreal-mcp-editor` (call format, batching, verified capabilities, gotchas, `dsl-write.md`), the `unreal-mcp` server (`http://127.0.0.1:8000/mcp`), `templates/claude_bp.py` helper module |
 | `unreal-gas` | skill `gas-ability-audit` — trace GameplayAbilities/Effects through unreal-mcp |
-| `ue-doc-sync` | skill `bp-doc-sync` — keep `docs/` current; the topic → file map comes from the project's `CLAUDE.md` |
+| `ue-doc-sync` | skills `bp-doc-sync` — keep `docs/` current; the topic → file map comes from the project's `CLAUDE.md`; `tdd-writer` — find implemented mechanics, confirm an outline, write a TDD section per mechanic |
 | `token-economy` | skills `token-economy` (injected at every session start by a SessionStart hook) and `token-review` (+ `token_review.py`, measures a task's tokens from the transcript) |
 
 ## Install
@@ -34,7 +34,7 @@ Or per project, in `.claude/settings.json`:
 }
 ```
 
-Skills are namespaced by plugin: `unreal-gas:gas-ability-audit`, `unreal-mcp-core:unreal-mcp-editor`, `ue-doc-sync:bp-doc-sync`, `token-economy:token-review`.
+Skills are namespaced by plugin: `unreal-gas:gas-ability-audit`, `unreal-mcp-core:unreal-mcp-editor`, `ue-doc-sync:bp-doc-sync`, `ue-doc-sync:tdd-writer`, `token-economy:token-review`.
 
 ## Project setup
 

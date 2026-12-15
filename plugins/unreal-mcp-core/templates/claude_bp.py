@@ -474,3 +474,150 @@ async def exec_links(bp_obj, ref_parts, graph_name='EventGraph'):
             outs = [p for p in n['out'] if '<->' in p and ('then' in p or ':On' in p or 'else' in p)]
             res.append((n['node'], n['ref'], ins, outs))
     return res
+
+
+# ---------- animation pipeline (retarget -> montage -> melee window) ----------
+
+ARM_CHAIN = {
+    'r': ['hand_r', 'lowerarm_r', 'upperarm_r', 'clavicle_r'],
+    'l': ['hand_l', 'lowerarm_l', 'upperarm_l', 'clavicle_l'],
+}
+SPINE_CHAIN = ['spine_05', 'spine_04', 'spine_03', 'spine_02', 'spine_01', 'pelvis']
+
+
+def bone_cs(seq, bone_chain, t):
+    """Component-space location of the first bone in bone_chain (child -> ... -> pelvis/root),
+    skipping bones the sequence's skeleton lacks (UE4 has no spine_04/05). Sync."""
+    import unreal
+    L = unreal.AnimationLibrary
+    tracks = set(str(x) for x in L.get_animation_track_names(seq))
+    x = None
+    for b in bone_chain + ['root']:
+        if b not in tracks:
+            continue
+        p = L.get_bone_pose_for_time(seq, b, t, False)
+        x = p if x is None else x * p
+    return x.translation
+
+
+def swing_window(seq_path, side='r', steps=60, frac=0.5, pad=0.03):
+    """Swing window of an attack: (start, duration, peak_t, peak_speed_cm_s) where the hand
+    moves faster than frac * peak speed around the fastest moment (component space, root
+    motion excluded). Use to place UAnimNotifyState_MeleeTrace. Sync."""
+    import unreal
+    seq = unreal.load_asset(seq_path)
+    L = seq.get_play_length()
+    chain = ARM_CHAIN[side] + SPINE_CHAIN
+    dt = L / steps
+    pts = [bone_cs(seq, chain, min(i * dt, L - 1e-4)) for i in range(steps + 1)]
+    sp = [(pts[i + 1] - pts[i]).length() / dt for i in range(steps)]
+    k = max(range(steps), key=lambda i: sp[i])
+    a = k
+    while a > 0 and sp[a - 1] > frac * sp[k]:
+        a -= 1
+    b = k
+    while b < steps - 1 and sp[b + 1] > frac * sp[k]:
+        b += 1
+    start = max(0.0, a * dt - pad)
+    end = min(L, (b + 1) * dt + pad)
+    return round(start, 3), round(end - start, 3), round((k + 0.5) * dt, 3), round(sp[k])
+
+
+def retarget(seq_paths, src_mesh, dst_mesh, rtg, dest_folder, prefix='', suffix=''):
+    """Batch-retarget sequences with an IK Retargeter and move the copies to dest_folder.
+    Returns the new package paths (same order). Sync."""
+    import unreal
+    assets = [unreal.EditorAssetLibrary.find_asset_data(p) for p in seq_paths]
+    # 5.9 signature has target_path; positional args shift between versions, so use keywords
+    out = unreal.IKRetargetBatchOperation.duplicate_and_retarget(
+        assets_to_retarget=assets, source_mesh=unreal.load_asset(src_mesh),
+        target_mesh=unreal.load_asset(dst_mesh), ik_retarget_asset=unreal.load_asset(rtg),
+        search='', replace='', prefix=prefix, suffix=suffix, target_path=dest_folder)
+    res = []
+    for ad in out:
+        p = str(ad.package_name)
+        if not isinstance(unreal.load_asset(p), unreal.AnimSequence):
+            continue
+        name = p.rsplit('/', 1)[-1]
+        dst = f'{dest_folder}/{name}'
+        if p != dst:
+            unreal.EditorAssetLibrary.rename_asset(p, dst)
+        res.append(dst)
+    return res
+
+
+def make_montage(seq_path, name=None, folder=None):
+    """Montage from a sequence (DefaultSlot), saved next to it unless folder is given. Sync."""
+    import unreal
+    seq = unreal.load_asset(seq_path)
+    folder = folder or seq_path.rsplit('/', 1)[0]
+    name = name or seq_path.rsplit('/', 1)[-1].replace('_Seq', '') + '_Montage'
+    path = f'{folder}/{name}'
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        return path
+    f = unreal.AnimMontageFactory()
+    f.set_editor_property('source_animation', seq)
+    unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, folder, unreal.AnimMontage, f)
+    save(path)
+    return path
+
+
+async def add_melee_trace(anim_path, start, duration, tag='Event.Melee.Hit', track='MeleeTrace'):
+    """Add a UAnimNotifyState_MeleeTrace (HitEventTag set) to a montage/sequence and save.
+    Re-running adds another one; check first. Returns the notify object path."""
+    import unreal
+    L = unreal.AnimationLibrary
+    a = unreal.load_asset(anim_path)
+    if track not in [str(t) for t in L.get_animation_notify_track_names(a)]:
+        L.add_animation_notify_track(a, track)
+    ns = L.add_animation_notify_state_event(a, track, start, duration, unreal.AnimNotifyState_MeleeTrace)
+    await set_props(ns.get_path_name(), {'hitEventTag': {'tagName': tag}})
+    save(anim_path)
+    return ns.get_path_name()
+
+
+def copy_notify(src_anim, dst_anim, notify_name, time, track='Notifies', props=()):
+    """Copy an object notify (e.g. 'AN_Charge_C') from src_anim to dst_anim at `time`: creates a
+    notify of the same class and copies the listed editor props (e.g. ('event_tag',)). Skips if the
+    track already has a notify of that class. Saves dst. Returns True if added. Sync.
+    AnimationLibrary.add_animation_notify_event_from_source returns OK but adds nothing (5.9) —
+    don't use it. Named skeleton notifies (no object) can't be copied at all."""
+    import unreal
+    L = unreal.AnimationLibrary
+    src, dst = unreal.load_asset(src_anim), unreal.load_asset(dst_anim)
+    ev = [e for e in L.get_animation_notify_events(src) if str(e.get_editor_property('notify_name')) == notify_name]
+    if not ev or not ev[0].get_editor_property('notify'):
+        raise ValueError(f'{notify_name}: no object notify in {src_anim}')
+    sn = ev[0].get_editor_property('notify')
+    if track not in [str(t) for t in L.get_animation_notify_track_names(dst)]:
+        L.add_animation_notify_track(dst, track)
+    for e in L.get_animation_notify_events_for_track(dst, track):
+        n = e.get_editor_property('notify')
+        if n and n.get_class() == sn.get_class():
+            return False
+    n = L.add_animation_notify_event(dst, track, time, sn.get_class())
+    for p in props:
+        n.set_editor_property(p, sn.get_editor_property(p))
+    save(dst_anim)
+    return True
+
+
+def add_notify_state(anim_path, state_class, start, duration, track='Notifies'):
+    """Add a notify state (native class like unreal.AnimNotifyState_MeleeTrace, or a Blueprint
+    notify state given by package path, e.g. '/Game/.../ANS_WeaponTrail') and save. Skips if the
+    track already holds a notify of that class. Returns the notify object. Sync.
+    Named skeleton notifies (StartKnifeAttack-style, no notify object) can't be created from
+    Python — make a Blueprint notify state that does the same job instead."""
+    import unreal
+    L = unreal.AnimationLibrary
+    a = unreal.load_asset(anim_path)
+    cls = unreal.load_asset(state_class).generated_class() if isinstance(state_class, str) else state_class
+    if track not in [str(t) for t in L.get_animation_notify_track_names(a)]:
+        L.add_animation_notify_track(a, track)
+    for e in L.get_animation_notify_events_for_track(a, track):
+        ns = e.get_editor_property('notify_state_class')
+        if ns and ns.get_class() == cls:
+            return ns
+    ns = L.add_animation_notify_state_event(a, track, start, duration, cls)
+    save(anim_path)
+    return ns

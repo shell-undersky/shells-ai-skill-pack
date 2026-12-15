@@ -25,7 +25,7 @@
     {
       "name": "ue-doc-sync",
       "source": "./plugins/ue-doc-sync",
-      "description": "Keep a project's docs/ folder in step with Blueprint and C++ changes, using the topic-to-file map from the project's CLAUDE.md.",
+      "description": "Keep a project's docs/ folder in step with Blueprint and C++ changes, using the topic-to-file map from the project's CLAUDE.md, and write a TDD of implemented mechanics.",
       "category": "productivity",
       "keywords": ["docs", "documentation", "unreal", "blueprint"]
     },

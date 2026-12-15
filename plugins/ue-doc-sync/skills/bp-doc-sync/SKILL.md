@@ -34,4 +34,5 @@ A single task often touches 2–3 of these — e.g. a new ability needs the abil
 
 1. **Before starting unclear work**: check the relevant doc(s) from the map first, then the live editor/Blueprint state — docs may be stale, but they're the fastest way to recover prior context. If a doc turns out to be wrong or missing something during this check, fix it while you're there. Read docs by section (grep the headings), not whole.
 2. **After finishing the task**: update every doc row that applies, using verified details from the actual implementation (not from the plan or the request).
+   If a mechanic is now finished and the project keeps a TDD (Docs map row), add or update its section following `ue-doc-sync:tdd-writer` (section skeleton in its stage 2).
 3. **At the end of a work session, or whenever asked**: regenerate the Blueprint map doc from live data via unreal-mcp (`AssetToolset.FindAssets`, `BlueprintToolset.GetParent`/`ListGraphs`; see the `unreal-mcp-core:unreal-mcp-editor` skill), keeping any hand-written notes sections intact. This is a separate, heavier refresh from the per-task doc updates above and only needs to happen once per session, not per task.

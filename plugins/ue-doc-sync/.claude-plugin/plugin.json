@@ -1,8 +1,8 @@
 {
   "name": "ue-doc-sync",
   "version": "0.1.0",
-  "description": "Keep the project's docs/ folder current after every change, using the docs map from the project's CLAUDE.md.",
+  "description": "Keep the project's docs/ folder current after every change, using the docs map from the project's CLAUDE.md; write a TDD of implemented mechanics.",
   "author": { "name": "shell-undersky" },
   "repository": "https://github.com/shell-undersky/shells-ai-skill-pack",
-  "keywords": ["docs", "documentation", "unreal"]
+  "keywords": ["docs", "documentation", "unreal", "tdd"]
 }
