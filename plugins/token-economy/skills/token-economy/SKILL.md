@@ -13,6 +13,8 @@ Keep every read as small as the question needs, and spend the expensive model on
 - Big per-entity docs (one section per ability, class, system) — read only that entity's section.
 - Read a doc in full only when rewriting it.
 - Same for source and config: grep first, then read the relevant lines.
+- **"What is still open / what's left" from a backlog or TODO file** → grep the unchecked items (`grep -n "^\s*- \[ \]" TODO.md`) and read only the section you need (offset/limit). Never read a whole backlog or changelog (`TODO.md`, `VERSIONS.md`): one 30k-token read at the start of a session was re-read as cache on every later call (67 calls ≈ 8.8M tokens of cache read in one measured session).
+- Merge related reads into one call (grep + sed of the same file in one Bash), instead of one round trip each.
 
 ## Don't re-discover
 
