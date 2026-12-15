@@ -1,3 +1,7 @@
+---
+description: "Add or modify a chain-related feature (chain steps, branch points, position gating, hidden steps)."
+---
+
 Add or modify a chain-related feature (chain steps, branch points, position gating, hidden steps).
 
 $ARGUMENTS — brief description of what to add or change

@@ -1,6 +1,6 @@
 ---
 name: pre-commit
-description: Lightweight Haiku agent that verifies everything is ready before git add. Checks arch docs, tests, version bump, and VERSIONS.md against the list of changed files. Returns a pass/fail checklist — never commits anything.
+description: "Lightweight Haiku agent that verifies everything is ready before git add. Checks arch docs, tests, version bump, and VERSIONS.md against the list of changed files. Returns a pass/fail checklist — never commits anything."
 model: haiku
 tools: Read, Bash, Glob, Grep
 ---

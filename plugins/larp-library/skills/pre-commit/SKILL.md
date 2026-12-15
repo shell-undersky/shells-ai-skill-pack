@@ -1,3 +1,8 @@
+---
+name: pre-commit
+description: "Verify arch docs, tests, version bump and VERSIONS.md against changed files before git add. Argument: optional commit message draft."
+---
+
 ## Input
 
 Argument: optional commit message draft (e.g. `/pre-commit fix: add cascade delete for chain steps`)

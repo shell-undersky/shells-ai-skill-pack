@@ -1,3 +1,7 @@
+---
+description: "Write automated tests for a given feature, endpoint, or component."
+---
+
 Write automated tests for a given feature, endpoint, or component.
 
 $ARGUMENTS — what to test (e.g. "test_gametech", "mobile message model", "E2E create plot")

@@ -1,6 +1,6 @@
 ---
 name: parse-test-logs
-description: Lightweight Haiku agent that reads a test log dump, extracts all failures and errors, and returns a structured list. Never modifies any files.
+description: "Lightweight Haiku agent that reads a test log dump, extracts all failures and errors, and returns a structured list. Never modifies any files."
 model: haiku
 tools: Read, Bash
 ---

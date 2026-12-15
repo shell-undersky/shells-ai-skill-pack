@@ -1,6 +1,6 @@
 ---
 name: i18n-aftercare
-description: Haiku agent that audits admin-vite pages for missing i18n coverage — hardcoded Russian strings and t() calls with missing EN/RU entries. Reports findings; never commits.
+description: "Haiku agent that audits admin-vite pages for missing i18n coverage — hardcoded Russian strings and t() calls with missing EN/RU entries. Reports findings; never commits."
 model: haiku
 tools: Read, Glob, Grep, Bash
 ---

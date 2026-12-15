@@ -1,3 +1,7 @@
+---
+description: "Add a new feature to the Flutter mobile app."
+---
+
 Add a new feature to the Flutter mobile app.
 
 $ARGUMENTS — brief description of what to add (e.g. "show character status badge on messages screen")

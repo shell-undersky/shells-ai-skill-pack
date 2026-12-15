@@ -1,6 +1,6 @@
 ---
 name: ci-split
-description: One-time task agent. Splits the test-backend and test-mobile CI jobs in test.yml to run independently based on which paths changed, so a mobile-only push does not trigger backend tests and vice versa.
+description: "One-time task agent. Splits the test-backend and test-mobile CI jobs in test.yml to run independently based on which paths changed, so a mobile-only push does not trigger backend tests and vice versa."
 model: sonnet
 tools: Read, Edit, Write, Bash, Glob
 ---

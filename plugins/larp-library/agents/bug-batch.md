@@ -1,6 +1,6 @@
 ---
 name: bug-batch
-description: Reads a bug report JSON file from disk, decodes mojibake, loads screenshots, cross-checks with existing bugfix files and TODO, classifies reports (B/U/N), creates a bugfix-DATE.md plan file. Never implements fixes — analysis and plan only.
+description: "Reads a bug report JSON file from disk, decodes mojibake, loads screenshots, cross-checks with existing bugfix files and TODO, classifies reports (B/U/N), creates a bugfix-DATE.md plan file. Never implements fixes — analysis and plan only."
 model: sonnet
 tools: Read, Bash, WebFetch, Write, Edit, Glob, Grep
 ---

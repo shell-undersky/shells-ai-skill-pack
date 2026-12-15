@@ -1,3 +1,8 @@
+---
+name: version-bump
+description: "Bump version numbers across component files (VERSION, pubspec.yaml, constants.dart, package.json, VERSIONS.md). Arguments: <type> <components> <description>."
+---
+
 ## Input
 
 Arguments: `<type> <components> <description>`

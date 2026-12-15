@@ -1,6 +1,6 @@
 ---
 name: phase-6-3-attachments
-description: One-time task agent. Adds S3 attachment upload/view to admin-vite MessageModal. Handles presign flow, direct-to-S3 PUT, attachment list display with inline image preview, and delete. Never commits.
+description: "One-time task agent. Adds S3 attachment upload/view to admin-vite MessageModal. Handles presign flow, direct-to-S3 PUT, attachment list display with inline image preview, and delete. Never commits."
 model: sonnet
 tools: Read, Edit, Write, Bash, Glob, Grep
 ---

@@ -1,6 +1,6 @@
 ---
 name: phase-6-5-design-polish
-description: One-time task agent. Applies unified design system to admin-vite: consistent modal styles with backdrop animation, flat icon set, improved table row density, unified button/form token classes. Never commits.
+description: "One-time task agent. Applies unified design system to admin-vite: consistent modal styles with backdrop animation, flat icon set, improved table row density, unified button/form token classes. Never commits."
 model: sonnet
 tools: Read, Edit, Write, Bash, Glob, Grep
 ---

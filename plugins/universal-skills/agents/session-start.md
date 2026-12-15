@@ -1,6 +1,6 @@
 ---
 name: session-start
-description: Haiku agent that reads project state and produces a concise "where we are" briefing: branch, unpushed commits, open TODO items, unresolved bug notes, recent commits, memory notes. Read-only.
+description: "Haiku agent that reads project state and produces a concise \"where we are\" briefing: branch, unpushed commits, open TODO items, unresolved bug notes, recent commits, memory notes. Read-only."
 model: haiku
 tools: Read, Bash, Glob, Grep
 ---

@@ -1,6 +1,6 @@
 ---
 name: i18n
-description: Add, fix, or audit translations across both components (Web Admin admin-vite lang.ts, Flutter mobile ARB). Invoke when asked to translate a string, add a new UI string, check translation completeness, or review localization before a commit.
+description: "Add, fix, or audit translations across both components (Web Admin admin-vite lang.ts, Flutter mobile ARB). Invoke when asked to translate a string, add a new UI string, check translation completeness, or review localization before a commit."
 ---
 
 This project has **two independent i18n systems**. Every translatable string has both an EN and a RU value. Architecture: `docs/arch/arch-i18n.md`.

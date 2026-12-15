@@ -1,6 +1,6 @@
 ---
 name: phase-6-4-plots-userstats
-description: One-time task agent. Adds inline plot creation to ChainEditor and a user details/stats modal to UsersPage. Never commits.
+description: "One-time task agent. Adds inline plot creation to ChainEditor and a user details/stats modal to UsersPage. Never commits."
 model: haiku
 tools: Read, Edit, Write, Bash, Glob, Grep
 ---

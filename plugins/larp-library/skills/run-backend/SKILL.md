@@ -1,6 +1,6 @@
 ---
 name: run-backend
-description: Run, smoke-test, or screenshot the LARP backend + admin panel. Use when asked to start the backend, verify the API is healthy, run smoke tests, check the admin panel, or confirm a fix works against the live stack.
+description: "Run, smoke-test, or screenshot the LARP backend + admin panel. Use when asked to start the backend, verify the API is healthy, run smoke tests, check the admin panel, or confirm a fix works against the live stack."
 ---
 
 The LARP backend is a FastAPI server + Postgres DB, orchestrated via Docker Compose. The admin panel (admin-vite, built into the backend image) is served by FastAPI at `/admin-ng/` (nginx maps `/admin/` to it). The smoke driver is `smoke.sh` — a curl script that checks health, login, messages, and the admin panel in sequence.

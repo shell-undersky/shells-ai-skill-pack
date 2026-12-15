@@ -1,3 +1,7 @@
+---
+description: "Generate release notes for a given date or date range."
+---
+
 Generate release notes for a given date or date range.
 
 Argument: a date like `2026-07-08` or a range like `2026-07-07..2026-07-08`

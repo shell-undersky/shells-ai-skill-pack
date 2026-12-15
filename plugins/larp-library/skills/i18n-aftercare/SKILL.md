@@ -1,6 +1,6 @@
 ---
 name: i18n-aftercare
-description: Spawn the i18n-aftercare Haiku agent to check that all admin-vite pages use t() instead of hardcoded Russian strings, and that all t() keys exist in both EN and RU lang.ts blocks.
+description: "Spawn the i18n-aftercare Haiku agent to check that all admin-vite pages use t() instead of hardcoded Russian strings, and that all t() keys exist in both EN and RU lang.ts blocks."
 ---
 
 ## When to use

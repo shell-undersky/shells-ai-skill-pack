@@ -1,6 +1,6 @@
 ---
 name: postman-sync
-description: Sync the Postman collection with arch-api.md — adds missing endpoints, keeps existing ones. Trigger with /postman-sync.
+description: "Sync the Postman collection with arch-api.md — adds missing endpoints, keeps existing ones. Trigger with /postman-sync."
 ---
 
 ## When to use

@@ -1,3 +1,7 @@
+---
+description: "Debug and fix a CI test failure. Paste the pytest output as the argument."
+---
+
 Debug and fix a CI test failure. Paste the pytest output as the argument.
 
 $ARGUMENTS

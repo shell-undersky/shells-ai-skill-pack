@@ -1,3 +1,8 @@
+---
+name: import-sync
+description: "One-time task: sync the messages import endpoint and template with fields added after v0.20.3."
+---
+
 ## Input
 
 No arguments needed. This is a one-time sync task.

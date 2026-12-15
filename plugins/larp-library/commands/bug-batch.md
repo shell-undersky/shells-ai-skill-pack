@@ -1,3 +1,7 @@
+---
+description: "Process a batch of bug reports from a JSON export file."
+---
+
 Process a batch of bug reports from a JSON export file.
 
 Argument: path to the JSON file (or nothing — ask the user to provide it).

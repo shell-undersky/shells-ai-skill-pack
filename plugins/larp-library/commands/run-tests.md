@@ -1,3 +1,7 @@
+---
+description: "Run the backend test suite (or a specific test file/name)."
+---
+
 Run the backend test suite (or a specific test file/name).
 
 Argument: optional — a test file name or test function name to filter.

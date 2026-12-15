@@ -1,6 +1,6 @@
 ---
 name: test-coverage
-description: Run a backend test coverage audit — which endpoints have no tests, partial coverage, or are well covered. Trigger with /test-coverage.
+description: "Run a backend test coverage audit — which endpoints have no tests, partial coverage, or are well covered. Trigger with /test-coverage."
 ---
 
 ## When to use

@@ -1,6 +1,6 @@
 ---
 name: test-aftercare
-description: Haiku agent that audits test coverage across backend (FastAPI) and admin-vite (Playwright E2E) — finds untested endpoints and UI flows. Reports findings; never commits or writes code.
+description: "Haiku agent that audits test coverage across backend (FastAPI) and admin-vite (Playwright E2E) — finds untested endpoints and UI flows. Reports findings; never commits or writes code."
 model: haiku
 tools: Read, Bash, Glob, Grep
 ---

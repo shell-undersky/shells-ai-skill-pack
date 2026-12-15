@@ -1,6 +1,6 @@
 ---
 name: import-sync
-description: One-time task agent. Updates POST /admin/messages/import and the template endpoint to support fields added after v0.20.3: chain_memberships, group_ids (by name), is_hidden on steps, and user profile fields (character_name, player_name, character_status).
+description: "One-time task agent. Updates POST /admin/messages/import and the template endpoint to support fields added after v0.20.3: chain_memberships, group_ids (by name), is_hidden on steps, and user profile fields (character_name, player_name, character_status)."
 model: sonnet
 tools: Read, Edit, Write, Bash, Glob, Grep
 ---

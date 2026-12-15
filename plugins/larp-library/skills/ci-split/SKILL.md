@@ -1,3 +1,8 @@
+---
+name: ci-split
+description: "One-time task: split test-backend and test-mobile CI jobs in test.yml to run independently by changed paths."
+---
+
 ## Input
 
 No arguments needed. This is a one-time CI restructuring task.

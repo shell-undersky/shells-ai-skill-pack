@@ -1,6 +1,6 @@
 ---
 name: doc-aftercare
-description: Lightweight Haiku agent for documentation aftercare. Verifies arch docs, test counters, VERSIONS.md, and TODO.md are in sync with the most recent commit. Never commits — read and write docs only.
+description: "Lightweight Haiku agent for documentation aftercare. Verifies arch docs, test counters, VERSIONS.md, and TODO.md are in sync with the most recent commit. Never commits — read and write docs only."
 model: haiku
 tools: Read, Glob, Grep, Edit, Write, Bash
 ---

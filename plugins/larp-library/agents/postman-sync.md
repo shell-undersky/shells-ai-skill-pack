@@ -1,6 +1,6 @@
 ---
 name: postman-sync
-description: Syncs the Postman collection with the current API spec from arch-api.md. Adds missing endpoints, removes stale ones, updates request bodies to match schemas. Works on postman/ApplicationLARP.postman_collection.json.
+description: "Syncs the Postman collection with the current API spec from arch-api.md. Adds missing endpoints, removes stale ones, updates request bodies to match schemas. Works on postman/ApplicationLARP.postman_collection.json."
 model: haiku
 tools: Read, Edit, Write, Bash, Glob, Grep
 ---

@@ -1,6 +1,6 @@
 ---
 name: phase-6-6-localization
-description: One-time task agent. Extracts all hardcoded Russian strings from admin-vite pages into lang.ts STRINGS, replaces them with useT() calls. Never commits.
+description: "One-time task agent. Extracts all hardcoded Russian strings from admin-vite pages into lang.ts STRINGS, replaces them with useT() calls. Never commits."
 model: haiku
 tools: Read, Edit, Write, Bash, Glob, Grep
 ---

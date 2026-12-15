@@ -1,3 +1,7 @@
+---
+description: "Add a new backend API endpoint or feature to the FastAPI backend."
+---
+
 Add a new backend API endpoint or feature to the FastAPI backend.
 
 $ARGUMENTS — brief description of what to add (e.g. "endpoint to list user sessions")

@@ -1,6 +1,6 @@
 ---
 name: session-start
-description: Start a work session with a read-only "where we are" briefing — branch, unpushed commits, uncommitted changes, open TODO items, unresolved bug notes, recent commits. Use at the start of a session or when the user asks "where are we", "what's open", "с чего начнём".
+description: "Start a work session with a read-only \"where we are\" briefing — branch, unpushed commits, uncommitted changes, open TODO items, unresolved bug notes, recent commits. Use at the start of a session or when the user asks \"where are we\", \"what's open\", \"с чего начнём\"."
 ---
 
 ## Input

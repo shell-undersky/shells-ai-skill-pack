@@ -1,3 +1,8 @@
+---
+name: bug-batch
+description: "Process a batch of bug reports from a JSON export file: decode, classify, cross-check bugfix files and TODO, write a bugfix plan. Argument: path to the JSON file."
+---
+
 ## Input
 
 Argument: path to the JSON bug report file on disk (e.g. `/bug-batch /tmp/bug-reports-2026-08-15.json`)

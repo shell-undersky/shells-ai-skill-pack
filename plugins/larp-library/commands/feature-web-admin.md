@@ -1,3 +1,7 @@
+---
+description: "Add a new feature or UI element to the Web Admin panel (admin-vite: Vite + React + TypeScript)."
+---
+
 Add a new feature or UI element to the Web Admin panel (admin-vite: Vite + React + TypeScript).
 
 $ARGUMENTS — brief description of what to add (e.g. "button to export users as CSV")

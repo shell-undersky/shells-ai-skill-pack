@@ -1,6 +1,6 @@
 ---
 name: test-coverage
-description: Audits backend test coverage by comparing all @router. endpoints in routers/ against test files. Returns a structured gap report — which endpoints have no tests, which have partial coverage, and prioritized recommendations.
+description: "Audits backend test coverage by comparing all @router. endpoints in routers/ against test files. Returns a structured gap report — which endpoints have no tests, which have partial coverage, and prioritized recommendations."
 model: haiku
 tools: Read, Bash, Glob, Grep
 ---

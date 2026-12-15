@@ -1,3 +1,7 @@
+---
+description: "Run the mandatory pre-commit architecture documentation check."
+---
+
 Run the mandatory pre-commit architecture documentation check.
 
 This must be done before every `git add` / `git commit`. No exceptions, including "intermediate" debug commits.

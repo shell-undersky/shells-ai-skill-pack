@@ -1,6 +1,6 @@
 ---
 name: version-bump
-description: Haiku agent that bumps version numbers across all affected component files (VERSION, pubspec.yaml, constants.dart, package.json, VERSIONS.md) given the change type and component list.
+description: "Haiku agent that bumps version numbers across all affected component files (VERSION, pubspec.yaml, constants.dart, package.json, VERSIONS.md) given the change type and component list."
 model: haiku
 tools: Read, Edit, Write, Bash
 ---

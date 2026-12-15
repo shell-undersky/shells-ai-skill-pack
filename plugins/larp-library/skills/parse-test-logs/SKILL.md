@@ -1,6 +1,6 @@
 ---
 name: parse-test-logs
-description: Parse a test log dump via a cheap Haiku agent and return a structured failure list. Trigger when user says "обработай дамп тестов" or provides a test log to analyze.
+description: "Parse a test log dump via a cheap Haiku agent and return a structured failure list. Trigger when user says \"обработай дамп тестов\" or provides a test log to analyze."
 ---
 
 ## When to use

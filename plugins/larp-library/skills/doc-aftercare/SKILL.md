@@ -1,6 +1,6 @@
 ---
 name: doc-aftercare
-description: Spawn the doc-aftercare Haiku agent to verify and patch documentation after a commit. Invoke after every git commit that changes source code.
+description: "Spawn the doc-aftercare Haiku agent to verify and patch documentation after a commit. Invoke after every git commit that changes source code."
 ---
 
 ## When to use

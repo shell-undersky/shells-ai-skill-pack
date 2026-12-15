@@ -1,3 +1,7 @@
+---
+description: "Start a new work session: read the current project state and surface what needs attention."
+---
+
 Start a new work session: read the current project state and surface what needs attention.
 
 $ARGUMENTS

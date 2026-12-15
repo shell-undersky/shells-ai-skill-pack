@@ -1,6 +1,6 @@
 ---
 name: test-aftercare
-description: Spawn the test-aftercare Haiku agent to audit test coverage across backend endpoints and admin-vite E2E pages. Reports gaps; never writes code.
+description: "Spawn the test-aftercare Haiku agent to audit test coverage across backend endpoints and admin-vite E2E pages. Reports gaps; never writes code."
 ---
 
 ## When to use

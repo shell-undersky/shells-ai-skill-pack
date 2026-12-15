@@ -1,6 +1,6 @@
 ---
 name: import-prep
-description: Готовит JSON-файл импорта LARP Library (сообщения, цепочки, триггеры, группы, QR) по тексту или скриншотам. Формат — как у POST /admin/messages/import. Только создаёт файл в docs/import/; никогда не коммитит и не вызывает API.
+description: "Готовит JSON-файл импорта LARP Library (сообщения, цепочки, триггеры, группы, QR) по тексту или скриншотам. Формат — как у POST /admin/messages/import. Только создаёт файл в docs/import/; никогда не коммитит и не вызывает API."
 tools: Read, Write, Bash, Glob, Grep
 model: sonnet
 ---
