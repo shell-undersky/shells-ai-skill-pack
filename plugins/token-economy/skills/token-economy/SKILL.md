@@ -30,6 +30,7 @@ Batch several steps into one script (`unreal-mcp-core:unreal-mcp-editor` skill, 
 - `ObjectToolset.GetProperties` with an explicit property list; `ListProperties` always with `nameFilter`.
 - `describe_tools` for the 1–3 tools you need, not `describe_toolsets` with schemas.
 - Never call `list_toolsets` / `describe_toolsets` for orientation: one call returned ~48k chars. The common toolsets are listed in `unreal-mcp-editor` §2.
+- Archives and asset packs: never print `unzip -l` whole (one pack listing cost ~25k chars). Group with Python `zipfile`: file count and size per folder, then names only for the folder in question.
 - Quiet git output: `git merge -q`, `git commit -q`, `git log --oneline -N`; a plain merge once printed ~29k chars.
 - `Engine.LogSubsystem.GetLogEntries` with `logCategory`/`pattern` and a small `maxEntries`. Search for problems (`Warning|Error|Failed`, the `h.log` default) — unfiltered categories like `LogTexture`/`LogShaderCompilers` are mostly build noise.
 - Ask for the exact field, not the whole struct: `burstEffects.burstParticles` or a value pulled in Python, never all of `burstEffects` (one GameplayCue's struct dump was ~3 KB for one asset path).

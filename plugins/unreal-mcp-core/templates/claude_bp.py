@@ -721,3 +721,77 @@ async def pie_log(pattern=r'MonWatch|MeleeTrace\] End|HitDbg|Error', n=300, last
         l = re.sub(r'Log\w+: (Warning: |Display: )?', '', l).replace('BP_ThirdPersonCharacter_', '')
         out.append(l[:160])
     return out[-last:]
+
+
+async def ge_summary(ge_paths):
+    """Duration, modifiers and granted tags of GameplayEffects, one short dict per effect.
+    ge_paths: package paths. Granted tags live on the TargetTags component, not on the GE CDO."""
+    import json, re
+    out = {}
+    for p in ge_paths:
+        n = p.rsplit('/', 1)[-1]
+        o = cdo_obj(p)
+        num = r'ScalableFloatMagnitude=\(Value=([\d.\-]+)'
+        mods = []
+        for m in o.get_editor_property('modifiers'):
+            t = m.export_text()
+            mods.append((re.findall(r'AttributeName="([^"]+)"', t)[:1], re.findall(num, t)[:1]))
+        comps = json.dumps(await cdo(f'{p}.{n}', ['gEComponents']), default=str)
+        tags = set()
+        for c in re.findall(r'"refPath": "([^"]+)"', comps):
+            try:
+                v = json.dumps(await props_of(c, ['inheritableGrantedTagsContainer.combinedTags']), default=str)
+            except Exception:
+                continue  # component without granted tags
+            tags |= set(re.findall(r'"tagName": "([^"]+)"', v))
+        # combinedTags also lists parent tags; keep the leaves
+        leaves = sorted(t for t in tags if not any(x.startswith(t + '.') for x in tags))
+        out[n] = {'policy': str(o.get_editor_property('duration_policy')).split('.')[-1].split(':')[0],
+                  'dur': re.findall(num, o.get_editor_property('duration_magnitude').export_text())[:1],
+                  'mods': mods, 'grants': leaves}
+    return out
+
+
+def attack_stats(seq_path, steps=24):
+    """One line of facts for judging an attack animation: length, swing window, horizontal root
+    travel (cm) at the end, min-max distance between the hands. Sync."""
+    import unreal
+    L = unreal.AnimationLibrary
+    s = unreal.load_asset(seq_path)
+    T = s.get_play_length()
+    ts = [min(i * T / steps, T - 1e-3) for i in range(steps + 1)]
+    d = L.get_bone_pose_for_time(s, 'root', ts[-1], False).translation - \
+        L.get_bone_pose_for_time(s, 'root', 0.0, False).translation
+    hd = [(bone_cs(s, ARM_CHAIN['r'] + SPINE_CHAIN, t) - bone_cs(s, ARM_CHAIN['l'] + SPINE_CHAIN, t)).length() for t in ts]
+    return {'len': round(T, 2), 'swing': swing_window(seq_path), 'travel': round((d.x ** 2 + d.y ** 2) ** 0.5),
+            'hands': f'{min(hd):.0f}-{max(hd):.0f}'}
+
+
+def delete_folder(folder, max_assets=200, batch=25):
+    """Delete a content folder asset by asset. EditorAssetLibrary.delete_directory is all or nothing:
+    one unloadable asset (e.g. a legacy Rig 'Paragon_Proto_Retarget') makes it delete nothing.
+    Refuses if anything outside the folder references it. Unloadable assets are returned in 'left';
+    the editor may lock their files, so remove those on disk after the editor is closed.
+    Deleting loads every asset. Loading a whole 1600-asset Paragon pack at once ended with the editor
+    gone (2026-12-15), so folders over max_assets are refused: check the references here, close the
+    editor and delete on disk (git rm). Smaller folders go in batches with GC in between. Sync."""
+    import unreal
+    ar = unreal.AssetRegistryHelpers.get_asset_registry()
+    opt = unreal.AssetRegistryDependencyOptions(include_soft_package_references=True,
+                                                include_hard_package_references=True)
+    assets = ar.get_assets_by_path(folder, recursive=True)
+    ext = {str(r) for a in assets for r in (ar.get_referencers(a.package_name, opt) or [])
+           if not str(r).startswith(folder + '/')}
+    if ext:
+        return {'refused': sorted(ext)[:20]}
+    if len(assets) > max_assets:
+        return {'refused': f'{len(assets)} assets, no outside references: close the editor and delete on disk'}
+    ok, n = True, 0
+    for i in range(0, len(assets), batch):
+        objs = [o for o in (a.get_asset() for a in assets[i:i + batch]) if o]
+        n += len(objs)
+        ok = (unreal.EditorAssetLibrary.delete_loaded_assets(objs) if objs else True) and ok
+        objs = None
+        unreal.SystemLibrary.collect_garbage()
+    left = [str(a.package_name) for a in ar.get_assets_by_path(folder, recursive=True)]
+    return {'deleted': ok, 'count': n, 'left_n': len(left), 'left': left[:10]}
