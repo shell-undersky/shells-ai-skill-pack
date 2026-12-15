@@ -52,6 +52,13 @@ Batch several steps into one script (`unreal-mcp-core:unreal-mcp-editor` skill, 
 - **One session per unrelated task.** Every API call re-reads the whole context, so a long session makes every later task expensive: one session that ran ~10 unrelated tasks averaged 194k tokens per call (430 calls, ~83M cache read). After a task is done and committed, start the next unrelated one in a new session (or `/compact` first).
 - **A side session started from a long session wakes it on every turn it ends.** With async editor calls a side session ends many turns while waiting, and each one makes the parent re-read its big context just to relay "still waiting". For a self-contained task, have the user start it as a new session from the sidebar instead of spawning it from a long one.
 
+## Editing files (docs, versions, configs)
+
+- Several text edits that must land together (version bump + changelog + TODO) → one call of `${CLAUDE_PLUGIN_ROOT}/skills/token-economy/safe_replace.py` (`python safe_replace.py edits.json`, JSON `[{file, old, new}]`). It ignores CRLF/LF differences, keeps each file's own line endings and BOM, and writes nothing unless every edit matches exactly once. A hand-rolled `open().read().replace()` with `\n` silently fails on CRLF files; one such failure left a commit half-done and cost a re-edit + amend.
+- Never chain `git add && git commit` after an edit step you haven't seen succeed — chain it on the script's exit code (`python safe_replace.py e.json && git add -A && git commit …`).
+- Don't guess a file name: `Glob`/`grep` for the entry point first (a guessed `App.tsx` was one wasted round trip).
+- Version/changelog facts: one `grep -n` with the exact rows needed, not three exploratory greps.
+
 ## After the task
 
 Run the `token-economy:token-review` skill to measure what the task actually cost and fix what repeats.
