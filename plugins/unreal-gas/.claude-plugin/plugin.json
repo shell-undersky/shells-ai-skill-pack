@@ -1,6 +1,6 @@
 {
   "name": "unreal-gas",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Trace and audit Gameplay Ability System abilities and effects through unreal-mcp. Works best with unreal-mcp-core.",
   "author": { "name": "shell-undersky" },
   "repository": "https://github.com/shell-undersky/shells-ai-skill-pack",
