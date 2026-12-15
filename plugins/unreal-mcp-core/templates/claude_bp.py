@@ -795,3 +795,147 @@ def delete_folder(folder, max_assets=200, batch=25):
         unreal.SystemLibrary.collect_garbage()
     left = [str(a.package_name) for a in ar.get_assets_by_path(folder, recursive=True)]
     return {'deleted': ok, 'count': n, 'left_n': len(left), 'left': left[:10]}
+
+
+# ---------- scripted PIE tests and input mappings ----------
+
+INPUT_ACTIONS = '/Game/Input/Actions/'   # folder of the IA_* assets
+
+
+class ProbeCtx:
+    """What pie_probe() hands to its callbacks: t (seconds since the pawn appeared), world, pawn, pc,
+    asc (the pawn's AbilitySystemComponent or None), data (free dict kept for the whole run)."""
+
+    def press(self, action, x=1.0, y=0.0):
+        """Inject one frame of an Enhanced Input action; call it every frame (each=) to hold a stick."""
+        import unreal
+        subs = [o for o in unreal.ObjectIterator(unreal.EnhancedInputLocalPlayerSubsystem)
+                if 'Default__' not in o.get_name()]
+        path = action if action.startswith('/') else INPUT_ACTIONS + action
+        subs[-1].inject_input_vector_for_action(unreal.load_asset(path), unreal.Vector(x, y, 0), [], [])
+
+    def tags(self, name, actor=None):
+        """Count of a gameplay tag on the pawn (or another actor)."""
+        import unreal
+        a = (actor or self.pawn).get_component_by_class(unreal.AbilitySystemComponent)
+        tag = unreal.GameplayTag()
+        tag.import_text(f'(TagName="{name}")')
+        return a.get_gameplay_tag_count(tag)
+
+    def apply_ge(self, ge_path, actor=None, level=1.0):
+        """Apply a GameplayEffect by package path (no hit or input needed)."""
+        import unreal
+        a = (actor or self.pawn).get_component_by_class(unreal.AbilitySystemComponent)
+        cls = unreal.load_class(None, f'{ge_path}.{ge_path.rsplit("/", 1)[-1]}_C')
+        a.apply_gameplay_effect_to_self(cls, level, a.make_effect_context())
+
+    def others(self, part=''):
+        """Other characters, nearest first; `part` filters by class name."""
+        import unreal
+        cs = unreal.GameplayStatics.get_all_actors_of_class(self.world, unreal.Character)
+        return sorted([c for c in cs if c != self.pawn and part in c.get_class().get_name()],
+                      key=lambda c: c.get_distance_to(self.pawn))
+
+
+def pie_probe(seconds, steps=(), sample=None, every=0.5, each=None):
+    """Sync. Scripted PIE test in one call: starts PIE, runs steps=[(time, fn(ctx)), ...] once each,
+    logs sample(ctx) every `every` seconds, calls each(ctx) every frame, stops PIE after `seconds`.
+    A step's returned string is logged. Lines: '[PieTest] start', '[Probe] ...', '[Probe] end'.
+    Does nothing if PIE already runs (the user is playing); aborts without stopping PIE if the
+    play session is replaced mid-run, so results never mix two sessions.
+    An unfocused editor runs ~3 fps: fine for tags/state/speeds, useless for hits and animation."""
+    import builtins, time, traceback, unreal
+    les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+    if les.is_in_play_in_editor():
+        return 'PIE is running, probe not started'
+    c = ProbeCtx()
+    c.data, c.world, c.t = {}, None, 0.0
+    s = {'t0': time.time(), 'g0': 0, 'done': set(), 'next': 0, 'frames': 0, 'errs': 0}
+
+    def say(m):
+        unreal.log(f'[Probe] {m}')
+
+    def finish(msg, stop=True):
+        unreal.unregister_slate_post_tick_callback(builtins._claude_probe)
+        if stop:
+            les.editor_request_end_play()
+        say('end ' + msg)
+
+    def guard(fn):
+        try:
+            return fn(c)
+        except Exception:
+            s['errs'] += 1
+            if s['errs'] <= 4:
+                say('ERR ' + traceback.format_exc()[-400:].replace('\n', ' / '))
+
+    def tick(dt):
+        w = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_game_world()
+        if c.world is not None and w != c.world:
+            return finish('ABORT: play session changed', stop=False)
+        if time.time() - s['t0'] > seconds + 45:
+            return finish('timeout')
+        pawn = unreal.GameplayStatics.get_player_character(w, 0) if w else None
+        if not pawn:
+            return
+        if c.world is None:
+            c.world, s['g0'] = w, time.time()
+        c.pawn, c.pc = pawn, unreal.GameplayStatics.get_player_controller(w, 0)
+        c.asc = pawn.get_component_by_class(unreal.AbilitySystemComponent)
+        c.t = time.time() - s['g0']
+        s['frames'] += 1
+        if each:
+            guard(each)
+        for i, (at, fn) in enumerate(steps):
+            if c.t >= at and i not in s['done']:
+                s['done'].add(i)
+                r = guard(fn)
+                say(f't={c.t:.2f} >> step {i}' + (f': {r}' if r is not None else ''))
+        if sample and c.t >= s['next']:
+            s['next'] = c.t + every
+            r = guard(sample)
+            if r is not None:
+                say(f't={c.t:.2f} {r}')
+        if c.t > seconds:
+            finish(f'fps={s["frames"] / c.t:.0f} errors={s["errs"]}')
+
+    unreal.log('[PieTest] start')
+    les.editor_request_begin_play()
+    builtins._claude_probe = unreal.register_slate_post_tick_callback(tick)
+    return f'probe started, {seconds}s'
+
+
+def imc_keys(imc_path, part=''):
+    """Sync. [(action, key)] of an InputMappingContext; `part` filters by key name ('Gamepad')."""
+    import unreal
+    ms = unreal.load_asset(imc_path).get_editor_property('default_key_mappings').mappings
+    out = [(m.action.get_name() if m.action else None, str(m.key.export_text())) for m in ms]
+    return [x for x in out if part in x[1]]
+
+
+def map_keys(rows):
+    """Sync. Add key mappings: rows = [(imc package path, 'IA_X' or path, 'Gamepad_LeftShoulder'), ...].
+    Skips invalid keys and keys already used in any of the given contexts, then saves.
+    Returns {key: 'ok' | reason}."""
+    import unreal
+    imcs = sorted({r[0] for r in rows})
+    used = {k: a for i in imcs for a, k in imc_keys(i)}
+    out, dirty = {}, set()
+    for imc, action, name in rows:
+        key = unreal.Key()
+        key.import_text(name)
+        act = unreal.load_asset(action if action.startswith('/') else INPUT_ACTIONS + action)
+        if name in used:
+            out[name] = f'already used by {used[name]}'
+        elif str(key.export_text()) != name or not unreal.InputLibrary.key_is_valid(key):
+            out[name] = 'invalid key'
+        elif not act:
+            out[name] = f'no action {action}'
+        else:
+            unreal.load_asset(imc).map_key(act, key)
+            used[name], out[name] = action, 'ok'
+            dirty.add(imc)
+    for imc in dirty:
+        if not save(imc):
+            out['save ' + imc] = 'FAILED'
+    return out
