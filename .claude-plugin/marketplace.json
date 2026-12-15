@@ -1,11 +1,11 @@
 {
-  "name": "unreal-skills",
+  "name": "shells-ai-skill-pack",
   "owner": {
     "name": "shell-undersky"
   },
   "metadata": {
-    "description": "Claude Code plugins: Unreal Engine 5 skills driven through unreal-mcp, plus project workflow plugins (larp-library) and project-agnostic skills (universal-skills).",
-    "version": "0.1.0"
+    "description": "Claude Code plugins: project-agnostic skills (universal-skills, token-economy), Unreal Engine 5 skills driven through unreal-mcp, and project workflow plugins (larp-library).",
+    "version": "0.2.0"
   },
   "plugins": [
     {
@@ -60,11 +60,12 @@
     {
       "name": "universal-skills",
       "source": "./plugins/universal-skills",
-      "description": "Project-agnostic skills usable in any repository: session-start briefing and /new-session.",
+      "description": "Project-agnostic skills usable in any repository: session-start briefing, /new-session, release notes from all sessions of a period.",
       "category": "productivity",
       "keywords": [
         "session",
         "briefing",
+        "release-notes",
         "workflow"
       ]
     },

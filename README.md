@@ -1,13 +1,13 @@
 # shells-ai-skill-pack
 
-Claude Code plugin marketplace **`unreal-skills`**: skills for Unreal Engine 5 projects driven through the editor's native MCP server (`unreal-mcp`, UE 5.9).
+Claude Code plugin marketplace **`shells-ai-skill-pack`**: project-agnostic skills, skills for Unreal Engine 5 projects driven through the editor's native MCP server (`unreal-mcp`, UE 5.9), and project workflow plugins.
 
 | Plugin | Contents |
 |---|---|
 | `unreal-mcp-core` | skill `unreal-mcp-editor` (call format, batching, verified capabilities, gotchas, `dsl-write.md`), the `unreal-mcp` server (`http://127.0.0.1:8000/mcp`), `templates/claude_bp.py` helper module |
 | `unreal-gas` | skill `gas-ability-audit` — trace GameplayAbilities/Effects through unreal-mcp |
 | `ue-doc-sync` | skills `bp-doc-sync` — keep `docs/` current; the topic → file map comes from the project's `CLAUDE.md`; `tdd-writer` — find implemented mechanics, confirm an outline, write a TDD section per mechanic |
-| `universal-skills` | project-agnostic: skill `session-start` (+ agent), command `/new-session` |
+| `universal-skills` | project-agnostic: skill `session-start` (+ agent), command `/new-session`, skill `session-release-notes` (+ `collect_sessions.py`) — release notes from the work of all sessions for today, yesterday or a period |
 | `larp-library` | LARP Library app workflow: skills/agents/commands `pre-commit`, `version-bump`, `doc-aftercare`, `i18n`, `i18n-aftercare`, `test-aftercare`, `test-coverage`, `bug-batch`, `postman-sync`, `run-backend`, feature scaffolds etc. |
 | `token-economy` | skills `token-economy` (injected at every session start by a SessionStart hook) and `token-review` (+ `token_review.py`, measures a task's tokens from the transcript) |
 
@@ -15,7 +15,7 @@ Claude Code plugin marketplace **`unreal-skills`**: skills for Unreal Engine 5 p
 
 ```
 /plugin marketplace add shell-undersky/shells-ai-skill-pack
-/plugin install unreal-mcp-core@unreal-skills
+/plugin install unreal-mcp-core@shells-ai-skill-pack
 ```
 
 Or per project, in `.claude/settings.json`:
@@ -23,22 +23,22 @@ Or per project, in `.claude/settings.json`:
 ```json
 {
   "extraKnownMarketplaces": {
-    "unreal-skills": {
+    "shells-ai-skill-pack": {
       "source": { "source": "github", "repo": "shell-undersky/shells-ai-skill-pack" }
     }
   },
   "enabledPlugins": {
-    "unreal-mcp-core@unreal-skills": true,
-    "unreal-gas@unreal-skills": true,
-    "ue-doc-sync@unreal-skills": true,
-    "token-economy@unreal-skills": true,
-    "universal-skills@unreal-skills": true,
-    "larp-library@unreal-skills": true
+    "unreal-mcp-core@shells-ai-skill-pack": true,
+    "unreal-gas@shells-ai-skill-pack": true,
+    "ue-doc-sync@shells-ai-skill-pack": true,
+    "token-economy@shells-ai-skill-pack": true,
+    "universal-skills@shells-ai-skill-pack": true,
+    "larp-library@shells-ai-skill-pack": true
   }
 }
 ```
 
-Skills are namespaced by plugin: `unreal-gas:gas-ability-audit`, `unreal-mcp-core:unreal-mcp-editor`, `ue-doc-sync:bp-doc-sync`, `ue-doc-sync:tdd-writer`, `token-economy:token-review`.
+Skills are namespaced by plugin: `unreal-gas:gas-ability-audit`, `unreal-mcp-core:unreal-mcp-editor`, `ue-doc-sync:bp-doc-sync`, `ue-doc-sync:tdd-writer`, `token-economy:token-review`, `universal-skills:session-release-notes`.
 
 ## Project setup
 
