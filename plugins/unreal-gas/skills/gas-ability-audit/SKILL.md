@@ -17,6 +17,14 @@ Technique for tracing a `UGameplayAbility` Blueprint end-to-end via the `unreal-
 5. **Class defaults** (Ability Tags, Activation Required/Blocked Tags, Instancing, Cost/Cooldown GE): `BlueprintToolset.GetDefaultObject` → `ObjectToolset.GetProperties`.
 6. **Runtime check during PIE**: `AbilitySystemInspectorToolset.GetActiveTags/GetActiveEffects/GetGrantedAbilities` on the actor.
 
+## Event sent but never handled (hits dropped, "no reaction")
+
+If the sender clearly fires (e.g. a trace logs hits) but the ability's `WaitGameplayEvent` never reacts, first check that the ability is **still active** when the event arrives, before chasing tags or targets:
+1. In PIE, `asc.are_ability_tags_blocked(<the ability's own tag>)` is true exactly while an ability that blocks its own tag is alive (`h.watch_montages(sec, blocked=('Input.X',))` logs it per frame). A drop to false right after some step = the ability ended there.
+2. A print on `K2_OnEndAbility` (`bWasCancelled`) tells end vs cancel; prints on the montage task's `OnBlendOut`/`OnInterrupted` tell which pin.
+3. List the exec **inputs** of the `EndAbility` chain with `h.nodes(graph, with_pins=True)`: an input fed from several nodes is shown once in DSL Read, so a stray link (here: a custom-event call's `then` → `EndAbility`) is invisible there.
+Found 2026-12-15: `GA_Attack_1H_Melee` ended itself right after `Event.ChargeAttack`; every `Event.Melee.Hit` was dropped. Put all candidate prints in **one** write, not one probe per hypothesis.
+
 ## Tool notes (verified 2026-12-13 on unreal-mcp)
 
 **Batch first:** run the trace as one `execute_python` script using `Content/Python/claude_bp.py` (setup: `unreal-mcp-core:unreal-mcp-editor` skill, §0) (`h.dsl`, `h.cdo`, `h.nodes`, `h.asc`) and return a short summary, instead of many separate tool calls. Header and helper list are in the module docstring.

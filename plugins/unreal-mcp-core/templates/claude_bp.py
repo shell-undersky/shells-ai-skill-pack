@@ -685,3 +685,39 @@ def watch_montages(seconds=40, cls_name='BP_ThirdPersonCharacter', tags=(), bloc
 
     builtins._claude_mon_watch = unreal.register_slate_post_tick_callback(tick)
     return f'watching {seconds}s'
+
+
+def pie_test(seconds=22, watch=True, **watch_kw):
+    """Sync. One-call PIE run: optional watch_montages(seconds+2, **watch_kw), start PIE, stop it
+    after `seconds` (slate tick callback), and log '[PieTest] start' first so pie_log() can cut
+    the log there. Then wait (Bash `sleep` in background, ~seconds+8) and call pie_log().
+    Keep the editor in front: an unfocused editor runs PIE at ~3 fps."""
+    import builtins, time, unreal
+    unreal.log('[PieTest] start')
+    if watch:
+        watch_montages(seconds + 2, **watch_kw)
+    les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+    les.editor_request_begin_play()
+    t0 = time.time()
+
+    def stop(dt):
+        if time.time() - t0 > seconds:
+            unreal.unregister_slate_post_tick_callback(builtins._claude_pie_stop)
+            les.editor_request_end_play()
+            unreal.log('[PieTest] end')
+    builtins._claude_pie_stop = unreal.register_slate_post_tick_callback(stop)
+    return f'PIE {seconds}s'
+
+
+async def pie_log(pattern=r'MonWatch|MeleeTrace\] End|HitDbg|Error', n=300, last=60):
+    """Log lines since the last '[PieTest] start', matching `pattern`, shortened
+    (no date, no category prefix, no 'BP_ThirdPersonCharacter_'). Returns at most `last` lines."""
+    import re
+    ls = await log(pattern=r'\[PieTest\] start|' + pattern, n=n, chars=240)
+    idx = max([i for i, l in enumerate(ls) if '[PieTest] start' in l] or [0])
+    out = []
+    for l in ls[idx + 1:]:
+        l = re.sub(r'^\[\d{4}\.\d\d\.\d\d-\d\d\.\d\d\.(\d\d:\d{3})\]\[\s*\d+\]', r'\1 ', l)
+        l = re.sub(r'Log\w+: (Warning: |Display: )?', '', l).replace('BP_ThirdPersonCharacter_', '')
+        out.append(l[:160])
+    return out[-last:]

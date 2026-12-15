@@ -39,6 +39,7 @@ Batch several steps into one script (`unreal-mcp-core:unreal-mcp-editor` skill, 
 ## Diagnose cheaply first
 
 - Runtime visual bug ("effect looks wrong / appears on characters"): first `h.live_fx()` in PIE to see what is actually active, then theorise. A guess built from asset scans cost two scripts and a wrong answer before one live check found the culprit.
+- Runtime logic bug that needs several hypotheses tested: instrument **all** candidate points in one write and run PIE once (`h.pie_test()` → background `sleep` → `h.pie_log()`), instead of one probe per hypothesis. One "hits don't register" hunt took ~12 PIE cycles × 4 round trips at ~250k context ≈ 38M tokens of cache read; the answer was one stray exec link.
 - Broken material: one `h.mat_diagnose(path)` instead of walking nodes step by step.
 - If the user can answer "when does it happen?" in one word and that halves the search, ask before scanning.
 - When a pattern took 3+ calls to get right, add a helper to `claude_bp.py` and a line to the `unreal-mcp-editor` skill, so it costs one call next time.
