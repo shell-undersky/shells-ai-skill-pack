@@ -1,0 +1,8 @@
+{
+  "name": "universal-skills",
+  "version": "0.1.0",
+  "description": "Project-agnostic skills and commands usable in any repository: session-start briefing, /new-session.",
+  "author": { "name": "shell-undersky" },
+  "repository": "https://github.com/shell-undersky/shells-ai-skill-pack",
+  "keywords": ["session", "briefing", "workflow"]
+}

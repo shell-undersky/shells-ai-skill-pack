@@ -7,6 +7,8 @@ Claude Code plugin marketplace **`unreal-skills`**: skills for Unreal Engine 5 p
 | `unreal-mcp-core` | skill `unreal-mcp-editor` (call format, batching, verified capabilities, gotchas, `dsl-write.md`), the `unreal-mcp` server (`http://127.0.0.1:8000/mcp`), `templates/claude_bp.py` helper module |
 | `unreal-gas` | skill `gas-ability-audit` — trace GameplayAbilities/Effects through unreal-mcp |
 | `ue-doc-sync` | skills `bp-doc-sync` — keep `docs/` current; the topic → file map comes from the project's `CLAUDE.md`; `tdd-writer` — find implemented mechanics, confirm an outline, write a TDD section per mechanic |
+| `universal-skills` | project-agnostic: skill `session-start` (+ agent), command `/new-session` |
+| `larp-library` | LARP Library app workflow: skills/agents/commands `pre-commit`, `version-bump`, `doc-aftercare`, `i18n`, `i18n-aftercare`, `test-aftercare`, `test-coverage`, `bug-batch`, `postman-sync`, `run-backend`, feature scaffolds etc. |
 | `token-economy` | skills `token-economy` (injected at every session start by a SessionStart hook) and `token-review` (+ `token_review.py`, measures a task's tokens from the transcript) |
 
 ## Install
@@ -29,7 +31,9 @@ Or per project, in `.claude/settings.json`:
     "unreal-mcp-core@unreal-skills": true,
     "unreal-gas@unreal-skills": true,
     "ue-doc-sync@unreal-skills": true,
-    "token-economy@unreal-skills": true
+    "token-economy@unreal-skills": true,
+    "universal-skills@unreal-skills": true,
+    "larp-library@unreal-skills": true
   }
 }
 ```
