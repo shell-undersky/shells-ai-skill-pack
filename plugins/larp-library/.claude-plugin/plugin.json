@@ -1,6 +1,6 @@
 {
   "name": "larp-library",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Workflow skills, agents and commands for the LARP Library app (FastAPI backend, Flutter mobile, Vite/React admin): pre-commit checks, version bumps, doc/test/i18n aftercare, bug-report batches, feature scaffolds.",
   "author": { "name": "shell-undersky" },
   "repository": "https://github.com/shell-undersky/shells-ai-skill-pack",
