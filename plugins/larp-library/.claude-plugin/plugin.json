@@ -1,6 +1,6 @@
 {
   "name": "larp-library",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Workflow skills, agents and commands for the LARP Library app (FastAPI backend, Flutter mobile, Vite/React admin): pre-commit checks, version bumps, doc/test/i18n aftercare, bug-report batches, feature scaffolds; project notes (notes/notes.md) injected at session start by a SessionStart hook, synced across workstations.",
   "author": {
     "name": "shell-undersky"

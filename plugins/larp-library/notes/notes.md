@@ -2,7 +2,7 @@
 
 > Подгружается хуком SessionStart плагина `larp-library` в каждую сессию в репозитории LARP Library.
 > **Новые заметки пишутся сюда, а не в локальную авто-память** (`~/.claude/projects/.../memory/`): локальная папка не синхронизируется между станциями владельца.
-> Как добавить: новый раздел `## <название>` в этом файле (`~/shells-ai-skill-pack/plugins/larp-library/notes/notes.md`; на другой станции — тот же репозиторий, путь может отличаться), формат: факт / **Why:** / **How to apply:**. Затем поднять patch-версию в `plugins/larp-library/.claude-plugin/plugin.json` и закоммитить в `shells-ai-skill-pack` с префиксом `larp-library <версия>: notes — …`. Пуш делает владелец. Устаревшую заметку — исправить или удалить, не дублировать.
+> Перенос локальных заметок — скилл `universal-skills:notes-to-plugin`. Как добавить: новый раздел `## <название>` в этом файле (`~/shells-ai-skill-pack/plugins/larp-library/notes/notes.md`; на другой станции — тот же репозиторий, путь может отличаться), формат: факт / **Why:** / **How to apply:**. Затем поднять patch-версию в `plugins/larp-library/.claude-plugin/plugin.json` и закоммитить в `shells-ai-skill-pack` с префиксом `larp-library <версия>: notes — …`. Пуш делает владелец. Устаревшую заметку — исправить или удалить, не дублировать.
 > Не записывать сюда то, что уже есть в репозитории приложения (код, arch-файлы, CLAUDE.md, git history).
 
 ## Не угадывать логику — спрашивать (feedback)

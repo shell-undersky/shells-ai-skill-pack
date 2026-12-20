@@ -1,0 +1,18 @@
+{
+  "description": "Inject this plugin's project notes (notes/notes.md) into sessions opened in the project whose CLAUDE.md first line contains notes/marker.txt.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "command": "d=\"${CLAUDE_PROJECT_DIR:-$PWD}\"; m=$(head -n 1 \"${CLAUDE_PLUGIN_ROOT}/notes/marker.txt\" 2>/dev/null); if [ -n \"$m\" ] && head -n 1 \"$d/CLAUDE.md\" 2>/dev/null | grep -qF \"$m\"; then echo \"[Mandatory: project notes for $m from the ${CLAUDE_PLUGIN_ROOT##*/} plugin, synced across workstations. Follow them; write new notes into this file, not into local auto-memory.]\"; cat \"${CLAUDE_PLUGIN_ROOT}/notes/notes.md\" 2>/dev/null; fi; true",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,8 +1,15 @@
 {
   "name": "universal-skills",
-  "version": "0.2.0",
-  "description": "Project-agnostic skills and commands usable in any repository: session-start briefing, /new-session, release notes from all sessions of a period.",
-  "author": { "name": "shell-undersky" },
+  "version": "0.3.0",
+  "description": "Project-agnostic skills and commands usable in any repository: session-start briefing, /new-session, release notes from all sessions of a period, moving local auto-memory notes into the project plugin (/notes-to-plugin).",
+  "author": {
+    "name": "shell-undersky"
+  },
   "repository": "https://github.com/shell-undersky/shells-ai-skill-pack",
-  "keywords": ["session", "briefing", "release-notes", "workflow"]
+  "keywords": [
+    "session",
+    "briefing",
+    "release-notes",
+    "workflow"
+  ]
 }
