@@ -1,0 +1,18 @@
+{
+  "description": "Inject the LARP Library notes (notes/notes.md) into every session opened in the LARP Library repo.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "command": "d=\"${CLAUDE_PROJECT_DIR:-$PWD}\"; if head -n 1 \"$d/CLAUDE.md\" 2>/dev/null | grep -q 'LARP Library'; then echo '[Mandatory: LARP Library notes from the larp-library plugin, synced across the owner'\"'\"'s workstations. Follow them; write new notes into this file, not into local auto-memory.]'; cat \"${CLAUDE_PLUGIN_ROOT}/notes/notes.md\" 2>/dev/null; fi; true",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

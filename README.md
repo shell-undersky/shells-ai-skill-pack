@@ -8,7 +8,7 @@ Claude Code plugin marketplace **`shells-ai-skill-pack`**: project-agnostic skil
 | `unreal-gas` | skill `gas-ability-audit` — trace GameplayAbilities/Effects through unreal-mcp |
 | `ue-doc-sync` | skills `bp-doc-sync` — keep `docs/` current; the topic → file map comes from the project's `CLAUDE.md`; `tdd-writer` — find implemented mechanics, confirm an outline, write a TDD section per mechanic |
 | `universal-skills` | project-agnostic: skill `session-start` (+ agent), command `/new-session`, skill `session-release-notes` (+ `collect_sessions.py`) — release notes from the work of all sessions for today, yesterday or a period |
-| `larp-library` | LARP Library app workflow: skills/agents/commands `pre-commit`, `version-bump`, `doc-aftercare`, `i18n`, `i18n-aftercare`, `test-aftercare`, `test-coverage`, `bug-batch`, `postman-sync`, `run-backend`, feature scaffolds etc. |
+| `larp-library` | LARP Library app workflow: skills/agents/commands `pre-commit`, `version-bump`, `doc-aftercare`, `i18n`, `i18n-aftercare`, `test-aftercare`, `test-coverage`, `bug-batch`, `postman-sync`, `run-backend`, feature scaffolds etc.; `notes/notes.md` — project notes for Claude, injected by a SessionStart hook only in the LARP Library repo (replaces per-machine auto-memory, synced across workstations) |
 | `token-economy` | skills `token-economy` (injected at every session start by a SessionStart hook) and `token-review` (+ `token_review.py`, measures a task's tokens from the transcript) |
 
 ## Install
