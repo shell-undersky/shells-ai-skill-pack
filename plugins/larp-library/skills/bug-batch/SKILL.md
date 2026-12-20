@@ -1,13 +1,17 @@
 ---
 name: bug-batch
-description: "Process a batch of bug reports from a JSON export file: decode, classify, cross-check bugfix files and TODO, write a bugfix plan. Argument: path to the JSON file."
+description: Process a JSON export of bug reports - decode it, load screenshots, classify into bugs / UX / new features, write the docs/bugfix plan, then fix in waves after the user approves. Use when the user gives a bug report JSON file or says "разбери баг-репорты".
 ---
 
 ## Input
 
 Argument: path to the JSON bug report file on disk (e.g. `/bug-batch /tmp/bug-reports-2026-08-15.json`)
 
-If no path is given, ask the user: "Укажи путь к JSON-файлу с баг-репортами (например /tmp/bug-reports-2026-08-15.json)"
+If the user attached the file in the chat and there is no path, save its content with the Write tool to `/tmp/bug-reports-<date>.json` at once and use that path.
+
+If there is neither a path nor an attachment, ask the user: "Укажи путь к JSON-файлу с баг-репортами (например /tmp/bug-reports-2026-08-15.json)"
+
+Screenshot links in the export expire after 1 hour, so start right away.
 
 ## Steps
 
@@ -44,34 +48,29 @@ Analyze the bug reports in the file above. Read it directly from disk — do NOT
 })
 ```
 
-4. When the agent completes, show the user a summary of what was created (path to the new bugfix file, count of B/U/N items).
+4. When the agent completes, show the user a summary of what was created (path to the new bugfix file, count of B/U/N items) and the plan by waves. **Wait for confirmation** before fixing anything.
+
+5. After confirmation, fix in waves:
+   - Wave 1: critical bugs (data loss, 500s, a whole feature broken)
+   - Wave 2: remaining bugs + small U-fixes in the same components
+   - Wave 3: remaining U items, grouped by component
+   - N items go to `TODO.md` as `[ ]` only, never implemented in this session.
+
+6. After each fix: version bump, arch files, tests, ✅ in the bugfix file, `[x]` in `TODO.md`, commit — all in the same commit (`CLAUDE.md`).
+
+7. Tests for every B-fix that touched logic, with `/larp-library:write-tests`:
+
+   | Fixed component | Test type |
+   |---|---|
+   | Backend endpoint / DB logic | pytest |
+   | Mobile logic / model / service | flutter test |
+   | Web Admin UI | Playwright E2E |
+   | Web Admin + backend endpoint | both |
+
+   Skip only pure visual, text-only and doc-only changes.
 
 ## Notes
 
-- The agent reads the JSON file directly from the path — it will NOT re-save it through Write tool, since that can corrupt mojibake bytes.
+- A file that is already on disk is read directly from its path, not re-saved: that can corrupt mojibake bytes.
 - The agent never implements fixes, never commits. Its output is only the bugfix plan file.
-- After the agent completes, the user will tell you which items to implement (wave 1, wave 2, etc.).
-
-## After the plan is confirmed
-
-Show the plan and **wait for user confirmation** before implementing anything. Full reference: `docs/bugfix/bug-report-workflow.md`.
-
-Classification: **B** broken, **U** UX improvement, **N** new feature (only add to TODO.md as `[ ]`, never implement in this session).
-
-Implement in waves:
-- Wave 1: critical bugs (data loss, 500s, whole feature broken)
-- Wave 2: remaining bugs + incidental U-fixes in the same component
-- Wave 3: remaining U improvements, grouped by component
-
-After each fix: bump version, update arch files, mark `[x]` in TODO.md, commit.
-
-After each wave run `/larp-library:write-tests` for every B-fix that touched business logic:
-
-| Fixed component | Test type | Command |
-|-----------------|-----------|---------|
-| Backend endpoint / DB logic | pytest | `/larp-library:write-tests <endpoint or feature>` |
-| Mobile logic / model / service | flutter test | `/larp-library:write-tests mobile <feature>` |
-| Web Admin UI (JS/modal) | Playwright E2E | `/larp-library:write-tests E2E <feature>` |
-| Web Admin + backend endpoint | both | run both |
-
-Skip only for pure visual/CSS, text-only and doc-only changes. Tests go in the same commit as the fix or right after, never "next session".
+- Full process: `docs/bugfix/bug-report-workflow.md`.

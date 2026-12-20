@@ -1,6 +1,6 @@
 ---
 name: pre-commit
-description: "Verify arch docs, tests, version bump and VERSIONS.md against changed files before git add. Argument: optional commit message draft."
+description: Check that everything is ready before a commit - arch docs, test counts, version bump, VERSIONS.md entry - and return READY or BLOCKED. Use before git add/commit of code changes, or when the user says "проверь перед коммитом".
 ---
 
 ## Input

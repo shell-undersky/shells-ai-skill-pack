@@ -1,6 +1,6 @@
 ---
 name: version-bump
-description: "Bump version numbers across component files (VERSION, pubspec.yaml, constants.dart, package.json, VERSIONS.md). Arguments: <type> <components> <description>."
+description: Bump the version of the changed components (backend, mobile, web-admin) in all their version files and add the VERSIONS.md entry. Use when a code change needs a patch/minor/major bump before committing, or when the user asks to raise a version.
 ---
 
 ## Input
@@ -46,4 +46,5 @@ Update version files for the affected components only. Print a summary of old �
 
 - This skill is typically called BEFORE committing: bump versions → include version files in the same commit as the code change.
 - For mobile: the agent always updates BOTH `pubspec.yaml` AND `constants.dart` to the same X.Y.Z value.
-- For major bumps: after the agent finishes, create a PR from `LARP-Application-with-web` into `main`.
+- For major bumps: only when the user says «стабилизируем и фиксируем версию»; follow `docs/process/versioning.md`.
+- On `LARP-app-energy` versions have four parts and different rules: don't use this skill there, follow `docs/process/branching.md`, «Версии».
