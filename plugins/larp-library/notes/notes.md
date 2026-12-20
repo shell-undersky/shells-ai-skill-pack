@@ -67,6 +67,21 @@ Don't try to run backend pytest locally (don't start Docker Desktop, don't wait 
 
 **Cheap local checks that do work (2026-12-20):** tests that don't touch the `db`/`client` fixtures (pure functions: parsers, text builders) run in a throwaway venv — `python3 -m venv <scratchpad>/venv && <venv>/bin/pip install -r backend/requirements.txt pytest pytest-asyncio`, then from `backend/`: `SECRET_KEY=<any 16+ chars> DATABASE_URL=postgresql+asyncpg://u:p@localhost/db <venv>/bin/python -m pytest tests/x.py -k <pure tests>`. Importing `app.main` without both env vars fails (`Settings`: SECRET_KEY required, ≥16 chars) — set them on the first try. Keep new pure logic in DB-free modules so it can be tested this way. Node/npm are not installed either: admin-vite cannot be built locally (`tsc`/`vite` run only in the Docker build).
 
+## Дешёвые чтения в репозитории (feedback)
+
+Держать чтения маленькими, особенно в LARPApplication.
+
+- `grep -r` / `rg` по `backend/` цепляет `backend/.venv` (тысячи строк site-packages). Использовать `git grep` или `--glob '!backend/.venv'`.
+- Конфликты слияния: сначала счётчики (`grep -c '^<<<<<<<'`), затем по одному куску; не печатать целиком конфликтный `VERSIONS.md` (один такой дамп ≈ 18k символов).
+- Большие роутеры (`backend/app/routers/admin.py`, 1300+ строк): сначала `grep -n "@router\|^async def \|^def "`, затем только диапазон нужного обработчика. Формат импорта — в `docs/arch/arch-api.md` (`### POST /admin/messages/import`) и `docs/claude-skills/import-prep/references/schema.md`.
+- Пути угадывать через `Glob` (например `BugReportButton.tsx` лежит в `components/layout/`).
+- `AskUserQuestion` принимает не больше 4 вопросов; вызов с 5 падает и стоит лишнего круга.
+- Backend-тесты локально: `SECRET_KEY` ≥ 16 символов (в CI `test-secret-key-for-testing-only`) и Postgres на :5432 (`TEST_DATABASE_URL`, по умолчанию `postgres:postgres@localhost/applarp_test`). Без Docker работают только `python -m pytest <file> --collect-only -q` и `from app.main import app`; сказать об этом в VERSIONS/ответе, тесты прогонит CI. Docker Desktop без спроса не запускать. Тесты считать `grep -c "^async def test_\|^def test_"` (параметризованные кейсы сверх).
+
+**Why:** сессия 2026-12-10..15 (батч багфиксов + тесты + слияние Web→Energy): 166 вызовов при среднем контексте ~190k, ≈30M токенов cache read; доминировали число кругов и размер контекста.
+
+**How to apply:** после завершённой и закоммиченной задачи начинать следующую несвязанную в новой сессии (или `/compact`). См. также «Тесты backend — на сервере, не локально».
+
 ## Особенности shell на Mac владельца (reference)
 
 Checked 2026-12-15 on the owner's Mac (zsh, BSD tools).
