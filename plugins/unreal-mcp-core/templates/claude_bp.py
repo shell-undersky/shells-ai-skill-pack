@@ -1073,3 +1073,48 @@ def trail_shots(cases, out_dir, size=800, width=800.0):
         for m in made:
             eas.destroy_actor(m)
     return res
+
+
+def shots(cams, out_dir, frames=40, size=(1280, 720)):
+    """Sync. Level screenshots that work while the editor window has NO focus (take_high_res_screenshot doesn't).
+    cams = [(name, (x, y, z), (pitch, yaw)), ...] -> out_dir/<name>.png. Returns at once; the capture runs on
+    editor ticks and logs '[Shots] done'. Collect in the same message with scripts/shots_sheet.py of the skill.
+    `frames` captures per camera let Lumen/exposure settle. Colours are paler than in the viewport."""
+    import builtins, os, unreal
+    os.makedirs(out_dir, exist_ok=True)
+    world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+    eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    if getattr(builtins, '_claude_shots', None):
+        return 'shots already running'
+    rt = unreal.RenderingLibrary.create_render_target2d(world, size[0], size[1], unreal.TextureRenderTargetFormat.RTF_RGBA8_SRGB)
+    cam = eas.spawn_actor_from_class(unreal.SceneCapture2D, unreal.Vector(0, 0, 0), unreal.Rotator(), True)  # transient
+    c = cam.capture_component2d
+    c.texture_target = rt
+    c.set_editor_property('capture_source', unreal.SceneCaptureSource.SCS_FINAL_COLOR_LDR)
+    c.set_editor_property('always_persist_rendering_state', True)
+    c.set_editor_property('capture_every_frame', False)
+    st = {'i': 0, 'k': 0}
+
+    def stop(msg):
+        unreal.unregister_slate_post_tick_callback(builtins._claude_shots)
+        builtins._claude_shots = None
+        eas.destroy_actor(cam)
+        unreal.log('[Shots] ' + msg)
+
+    def tick(dt):
+        try:
+            if st['i'] >= len(cams):
+                return stop('done')
+            name, loc, rot = cams[st['i']]
+            if st['k'] == 0:
+                cam.set_actor_location_and_rotation(unreal.Vector(*loc), unreal.Rotator(pitch=rot[0], yaw=rot[1], roll=0), False, True)
+            c.capture_scene()
+            st['k'] += 1
+            if st['k'] >= frames:
+                unreal.RenderingLibrary.export_render_target(world, rt, out_dir, name + '.png')
+                st.update(i=st['i'] + 1, k=0)
+        except Exception as e:
+            stop('ERR ' + str(e))
+
+    builtins._claude_shots = unreal.register_slate_post_tick_callback(tick)
+    return f'started, {len(cams)} shots'

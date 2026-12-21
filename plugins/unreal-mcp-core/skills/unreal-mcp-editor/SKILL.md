@@ -126,6 +126,16 @@ So: no need to move GAS logic to C++ because of tooling, and no need to ask the 
 - Python API gaps met 2026-12-15 (each cost a failed round trip): `AnimBlueprint` has no `parent_class`; `Blueprint` has no `implemented_interfaces` (check an interface by `h.dsl_grep(bp, 'FuncName')`); a `GameplayTag` has no `tag_name` attribute (`str(tag.export_text())` gives `(TagName="X")`); `h.log` takes `n=`, not `max_entries=`. Check unfamiliar attributes with `[p for p in dir(obj) if 'x' in p]` inside the same script instead of a separate probe call.
 - Notify investigation shortcut: `AnimationLibrary.get_animation_notify_events_for_track(anim, track)` → per event `notify_name`, `notify` / `notify_state_class` (object or None = named skeleton notify), times via `get_anim_notify_event_trigger_time/duration`. Do this in one script for the old and new montage side by side before copying anything.
 
+### Levels and asset packs (2026-12-21, building a town map)
+
+- **Level screenshots:** `h.shots([(name, (x,y,z), (pitch,yaw)), ...], dir)` + `python <skill>/scripts/shots_sheet.py <dir> <count>` in the same message, then one Read of the sheet. Works without window focus; `take_high_res_screenshot` silently saves nothing then (3 lost rounds).
+- **Migrating part of a pack:** process a copy in a scratch project headlessly (`UnrealEditor-Cmd <uproject> -run=pythonscript -script=<abs> -nullrhi -unattended`), then copy the files in. `TextureAssetActionsBlueprintFns.resize_texture_source(tex, 2048)` cut 8.3 GB to 3.1 GB. Get dependencies from the asset registry (`get_dependencies`), not from strings in the .uasset: a name ending in `_<n>` (`Bush_1`) is stored as `Bush` + number and gets missed.
+- Never resave a mesh while one of its materials is missing: the slot is saved as None. The open editor locks loaded .uasset files, so such a mesh can't be overwritten on disk; reassign with `mesh.set_material`.
+- **Copying actor transforms:** export quaternions at full precision and set `transform.rotation = quat`. Rounded to 4 digits and passed through `quat.rotator()`, pieces pitched by 90° turn the wrong way (roofs moved off their buildings).
+- **Instanced foliage:** a wind material that uses `ObjectPositionWS` moves instances by their distance from the component's origin, so trees float. Set `evaluate_world_position_offset` to False on the HISM or split it into small components. Check at least two moments in time: the offset oscillates.
+- Trees bare from ~150 m while near ones are fine: the leaf mask vanishes in lower mips. Neither Nanite nor `do_scale_mips_for_alpha_coverage` fixed it; `TMGS_NO_MIPMAPS` on a copy of the texture did.
+- `MaterialEditingLibrary.get_used_textures` takes a Material, not a MaterialInstance.
+
 ## 5. Safety
 
 Ask the user before creating, changing or deleting project assets. Test risky writes on a scratch Blueprint in `/Game/__ClaudeScratch` and delete the folder afterwards. After any change, update the project docs (the `ue-doc-sync:bp-doc-sync` skill, if installed).
