@@ -1118,3 +1118,66 @@ def shots(cams, out_dir, frames=40, size=(1280, 720)):
 
     builtins._claude_shots = unreal.register_slate_post_tick_callback(tick)
     return f'started, {len(cams)} shots'
+
+
+def melee_probe(enemy_cls, seconds=22, fx_prefix='', attack='IA_LightAttack', enemy_attacks=False,
+                dist=130, shots_dir=None):
+    """Sync. Scripted melee test: summons enemy_cls ('/Game/.../BP_X.BP_X_C') in front of the player, then
+    either the player presses `attack` every 1.5 s at a passive enemy (controller removed), or with
+    enemy_attacks=True the enemy keeps its AI and hits the player. Logs '[Probe] ... hp a -> b' for the
+    victim, and the active-state list of Niagara components whose asset name starts with fx_prefix
+    (spawn, count, offset from the victim, when each one finishes). shots_dir: a screenshot per hit.
+    Read it with scripts/pie_wait.py. Verified 2026-12-21 (blood on hit, both directions)."""
+    import unreal
+
+    def summon(ctx):
+        unreal.SystemLibrary.execute_console_command(ctx.world, 'summon ' + enemy_cls, ctx.pc)
+
+    def place(ctx):
+        part = enemy_cls.rsplit('.', 1)[-1].replace('_C', '')
+        e = ctx.others(part)[0]
+        k = e.get_controller()
+        if enemy_attacks and not k:
+            e.spawn_default_controller()
+        elif not enemy_attacks and k:
+            k.destroy_actor()
+        f, p = ctx.pawn.get_actor_forward_vector(), ctx.pawn.get_actor_location()
+        d = dist if not enemy_attacks else max(dist, 250)
+        e.set_actor_location(unreal.Vector(p.x + f.x * d, p.y + f.y * d, p.z + 10), False, True)
+        ctx.data['e'] = e
+        ctx.face(e, side=80)
+        return f'enemy {e.get_name()} ai={bool(e.get_controller())}'
+
+    def each(ctx):
+        d = ctx.data
+        if 'later' in d and ctx.t >= d['later'][0]:
+            ctx.shot(shots_dir.rstrip('/') + '/' + d.pop('later')[1] + '.png')
+        e = d.get('e')
+        if not e:
+            return
+        victim = ctx.pawn if enemy_attacks else e
+        if not enemy_attacks and 3.5 < ctx.t < seconds - 8 and ctx.t > d.get('press', 0):
+            d['press'] = ctx.t + 1.5
+            ctx.press(attack)
+        hp = ctx.attr('Health', victim)
+        if hp != d.get('hp'):
+            if 'hp' in d:
+                unreal.log(f'[Probe] t={ctx.t:.2f} {"player" if enemy_attacks else "enemy"} hp {d["hp"]} -> {hp}')
+                if shots_dir:
+                    d['n'] = d.get('n', 0) + 1
+                    d['later'] = (ctx.t + 0.05 * d['n'], f'hit{d["n"]}')
+            d['hp'] = hp
+        if fx_prefix and ctx.t > d.get('scan', 0):
+            d['scan'] = ctx.t + 0.05
+            r, pos = [], ''
+            for c in unreal.ObjectIterator(unreal.NiagaraComponent):
+                a = c.get_editor_property('asset')
+                if a and 'UEDPIE' in c.get_path_name() and a.get_name().startswith(fx_prefix):
+                    r.append(c.is_active())
+                    l, v = c.get_world_location(), victim.get_actor_location()
+                    pos = f' offset=({l.x - v.x:.0f},{l.y - v.y:.0f},{l.z - v.z:.0f})'
+            if r != d.get('r', []):
+                d['r'] = r
+                unreal.log(f'[Probe] t={ctx.t:.2f} {fx_prefix}* active={r}{pos}')
+
+    return pie_probe(seconds, steps=[(1.0, summon), (2.0, place)], each=each)
