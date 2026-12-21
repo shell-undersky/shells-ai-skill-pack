@@ -220,6 +220,18 @@ async def connect(links):
     return done
 
 
+async def disconnect(links):
+    """Break single links, by pin names, same tuples as connect(). Leaves the rest of the graph as is:
+    cheaper and safer than a DSL rewrite when only a wire has to go."""
+    done = []
+    for a, ap, b, bp in links:
+        o = await _pin_id(a, ap, 'EGPD_Output')
+        i = await _pin_id(b, bp, 'EGPD_Input')
+        await _call(BT + 'DisconnectPins', outputPin=o, inputPin=i)
+        done.append(f'{_short(a)}.{ap} x {_short(b)}.{bp}')
+    return done
+
+
 async def set_pins(node_path, values):
     """Set input pin defaults by name: {'Class': '/Game/.../BP_X.BP_X_C', 'Radius': '100'}."""
     for name, value in values.items():
@@ -835,6 +847,46 @@ class ProbeCtx:
         cs = unreal.GameplayStatics.get_all_actors_of_class(self.world, unreal.Character)
         return sorted([c for c in cs if c != self.pawn and part in c.get_class().get_name()],
                       key=lambda c: c.get_distance_to(self.pawn))
+
+    def attr(self, name, actor=None):
+        """Current value of the first GAS attribute whose name contains `name` ('Health')."""
+        import unreal
+        asc = (actor or self.pawn).get_component_by_class(unreal.AbilitySystemComponent)
+        for at in asc.get_all_attributes():
+            if name in at.export_text():
+                v = asc.get_gameplay_attribute_value(at)
+                return v[0] if isinstance(v, tuple) else v
+
+    def montage(self, actor=None):
+        """'MontageName@position' of the actor's active montage, or '-'."""
+        ai = (actor or self.pawn).mesh.get_anim_instance()
+        m = ai.get_current_active_montage() if ai else None
+        return f'{m.get_name()}@{ai.montage_get_position(m):.2f}' if m else '-'
+
+    def remove(self, part=''):
+        """Destroy the other characters (class name contains `part`) with their controllers and
+        attached weapons, so they don't interfere. Only the play world is touched."""
+        gone = self.others(part)
+        for x in gone:
+            k = x.get_controller()
+            for w in x.get_attached_actors():
+                w.destroy_actor()
+            x.destroy_actor()
+            if k:
+                k.destroy_actor()
+        return len(gone)
+
+    def face(self, actor, side=0.0, pitch=-10.0):
+        """Turn the camera to an actor; side=80 looks at the pair from the side (good for shots)."""
+        import unreal
+        yaw = unreal.MathLibrary.find_look_at_rotation(
+            self.pawn.get_actor_location(), actor.get_actor_location()).yaw
+        self.pc.set_control_rotation(unreal.Rotator(0, pitch, yaw + side))
+
+    def shot(self, path):
+        """1280x720 screenshot to an absolute .png path (written a moment later)."""
+        import unreal
+        unreal.SystemLibrary.execute_console_command(self.world, f'HighResShot 1280x720 filename="{path}"')
 
 
 def pie_probe(seconds, steps=(), sample=None, every=0.5, each=None):
