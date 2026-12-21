@@ -129,3 +129,24 @@ So: no need to move GAS logic to C++ because of tooling, and no need to ask the 
 ## 5. Safety
 
 Ask the user before creating, changing or deleting project assets. Test risky writes on a scratch Blueprint in `/Game/__ClaudeScratch` and delete the folder afterwards. After any change, update the project docs (the `ue-doc-sync:bp-doc-sync` skill, if installed).
+
+## 6. Token economy in the editor
+
+The general rules are in `token-economy:token-economy`; these are the ones for editor work (moved here 2026-12-21). Batching (§1) saves the most. When a single direct call is enough:
+
+- Graph logic → `BlueprintDslToolset.Read` with a `scope` (`'EventGraph'` or `'Graph/Entry'`). Use `GetNodeInfos` only for 1–3 nodes or for unwired nodes.
+- `FindNodeReferences` with a specific query (exact function name), never a broad word like "SpawnActor" (that returned ~60 entries).
+- `ObjectToolset.GetProperties` with an explicit property list; `ListProperties` always with `nameFilter`.
+- `describe_tools` for the 1–3 tools you need, not `describe_toolsets` with schemas.
+- Never call `list_toolsets` / `describe_toolsets` for orientation: one call returned ~48k chars. The common toolsets are listed in §2.
+- `Engine.LogSubsystem.GetLogEntries` with `logCategory`/`pattern` and a small `maxEntries`. Search for problems (`Warning|Error|Failed`, the `h.log` default) — unfiltered categories like `LogTexture`/`LogShaderCompilers` are mostly build noise.
+- Ask for the exact field, not the whole struct: `burstEffects.burstParticles` or a value pulled in Python, never all of `burstEffects` (one GameplayCue's struct dump was ~3 KB for one asset path).
+
+Diagnose cheaply first:
+
+- Runtime visual bug ("effect looks wrong / appears on characters"): first `h.live_fx()` in PIE to see what is actually active, then theorise. A guess built from asset scans cost two scripts and a wrong answer before one live check found the culprit.
+- Runtime logic bug that needs several hypotheses tested: instrument **all** candidate points in one write and run PIE once (`h.pie_test()` → background `sleep` → `h.pie_log()`), instead of one probe per hypothesis. One "hits don't register" hunt took ~12 PIE cycles × 4 round trips at ~250k context ≈ 38M tokens of cache read; the answer was one stray exec link.
+- Broken material: one `h.mat_diagnose(path)` instead of walking nodes step by step.
+- "Is feature X in": after the backlog/status doc, re-check in the editor only the items in question, in one script (`h.referencers` + `h.dsl_grep`).
+- Rebuilding lists in `docs/BLUEPRINT_MAP.md` from data you already fetched is a good job for a Haiku subagent (pass the data in). Keep Blueprint/GAS diagnosis and every editor call on the main model: editor calls run one at a time anyway.
+- Async editor calls make a side session end many turns while it waits, and each one wakes the parent session: start editor work of its own as a separate session, not from a long one.
