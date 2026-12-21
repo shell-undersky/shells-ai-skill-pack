@@ -42,7 +42,7 @@ Skills are namespaced by plugin: `unreal-gas:gas-ability-audit`, `unreal-mcp-cor
 
 ## Project setup
 
-- **`claude_bp.py`**: the editor runs the copy in the project's `Content/Python/`. Copy `plugins/unreal-mcp-core/templates/claude_bp.py` there once (the skill offers to). Port generic helpers back to the template.
+- **`claude_bp.py`**: the editor runs the copy in the project's `Content/Python/`. Copy `plugins/unreal-mcp-core/templates/claude_bp.py` there once (the skill offers to), then fill in the project settings at the top of the copy. Port generic helpers back to the template.
 - **MCP server**: `unreal-mcp-core` registers `unreal-mcp`. If the project's own `.mcp.json` declares the same server, remove it there to avoid a duplicate.
 - **Docs map**: add a `## Docs map` section to the project's `CLAUDE.md` (change type → `docs/` file); `bp-doc-sync` has a starter table.
 - **Project facts** (asset folders, engine path, main Blueprints) go in the project's `CLAUDE.md`; the skills read them from there.

@@ -22,6 +22,14 @@ All helpers are async (await them). Every result is plain, short Python data.
 
 import json
 
+# ---------- project settings: fill in for your project, keep them when updating from the template ----------
+CHARACTER_CLASS = ''   # part of your character class name, for watch_montages(); '' = every Character
+INPUT_ACTIONS = '/Game/Input/Actions/'   # folder of the IA_* assets, for ctx.press() and map_keys()
+TRACE_NOTIFY = 'AnimNotifyState_MeleeTrace'   # melee trace notify state for add_melee_trace(): C++ class name, or a Blueprint package path
+TRACE_TAG_PROPERTY = 'hitEventTag'   # its gameplay tag property ('' = it has none)
+TRACE_TAG = 'Event.Melee.Hit'        # the tag written there
+PIE_LOG_PATTERN = r'MonWatch|Error'   # log lines pie_log() keeps
+
 _ct = None
 
 BT = 'BlueprintToolsets.BlueprintToolset.'
@@ -515,7 +523,7 @@ def bone_cs(seq, bone_chain, t):
 def swing_window(seq_path, side='r', steps=60, frac=0.5, pad=0.03):
     """Swing window of an attack: (start, duration, peak_t, peak_speed_cm_s) where the hand
     moves faster than frac * peak speed around the fastest moment (component space, root
-    motion excluded). Use to place UAnimNotifyState_MeleeTrace. Sync."""
+    motion excluded). Use to place a melee trace notify. Sync."""
     import unreal
     seq = unreal.load_asset(seq_path)
     L = seq.get_play_length()
@@ -574,16 +582,26 @@ def make_montage(seq_path, name=None, folder=None):
     return path
 
 
-async def add_melee_trace(anim_path, start, duration, tag='Event.Melee.Hit', track='MeleeTrace'):
-    """Add a UAnimNotifyState_MeleeTrace (HitEventTag set) to a montage/sequence and save.
+async def add_melee_trace(anim_path, start, duration, tag=None, track='MeleeTrace'):
+    """Add the project's melee trace notify state (TRACE_NOTIFY, tag TRACE_TAG) to a montage/sequence and save.
+    Raises a clear error, changing nothing, if the project has no such notify.
     Re-running adds another one; check first. Returns the notify object path."""
     import unreal
+    if TRACE_NOTIFY.startswith('/'):
+        bp = unreal.load_asset(TRACE_NOTIFY)
+        cls = bp.generated_class() if bp else None
+    else:
+        cls = getattr(unreal, TRACE_NOTIFY, None)
+    if cls is None:
+        raise RuntimeError(f'add_melee_trace: no notify state {TRACE_NOTIFY!r} in this project. '
+                           'Set TRACE_NOTIFY at the top of claude_bp.py, or use add_notify_state() with your own class.')
     L = unreal.AnimationLibrary
     a = unreal.load_asset(anim_path)
     if track not in [str(t) for t in L.get_animation_notify_track_names(a)]:
         L.add_animation_notify_track(a, track)
-    ns = L.add_animation_notify_state_event(a, track, start, duration, unreal.AnimNotifyState_MeleeTrace)
-    await set_props(ns.get_path_name(), {'hitEventTag': {'tagName': tag}})
+    ns = L.add_animation_notify_state_event(a, track, start, duration, cls)
+    if TRACE_TAG_PROPERTY:
+        await set_props(ns.get_path_name(), {TRACE_TAG_PROPERTY: {'tagName': tag or TRACE_TAG}})
     save(anim_path)
     return ns.get_path_name()
 
@@ -615,7 +633,7 @@ def copy_notify(src_anim, dst_anim, notify_name, time, track='Notifies', props=(
 
 
 def add_notify_state(anim_path, state_class, start, duration, track='Notifies'):
-    """Add a notify state (native class like unreal.AnimNotifyState_MeleeTrace, or a Blueprint
+    """Add a notify state (native class like unreal.AnimNotifyState_Trail, or a Blueprint
     notify state given by package path, e.g. '/Game/.../ANS_WeaponTrail') and save. Skips if the
     track already holds a notify of that class. Returns the notify object. Sync.
     Named skeleton notifies (StartKnifeAttack-style, no notify object) can't be created from
@@ -635,15 +653,17 @@ def add_notify_state(anim_path, state_class, start, duration, track='Notifies'):
     return ns
 
 
-def watch_montages(seconds=40, cls_name='BP_ThirdPersonCharacter', tags=(), blocked=()):
+def watch_montages(seconds=40, cls_name=None, tags=(), blocked=()):
     """Sync. Start a PIE monitor: for `seconds`, log '[MonWatch] t=<s> <actor> <montage|->'
     each time a character's active montage changes (LogPython). Start it, let the user play,
     then read with log(pattern='MonWatch', n=200). Works if started before or during PIE.
     Also logs, on change, the ASC's active effect count, attribute values and the counts of
     `tags` (e.g. ('Character.State.Stunned',)) -- the ASC is readable from Python in 5.9.
     `blocked`: ability tags to test with are_ability_tags_blocked -- an ability that blocks its
-    own tag (BlockAbilitiesWithTag) shows 'blk:<tag>' exactly while it is active."""
+    own tag (BlockAbilitiesWithTag) shows 'blk:<tag>' exactly while it is active.
+    `cls_name`: part of the class name to watch, CHARACTER_CLASS by default."""
     import builtins, time, unreal
+    cls_name = CHARACTER_CLASS if cls_name is None else cls_name
     old = getattr(builtins, '_claude_mon_watch', None)
     if old:
         unreal.unregister_slate_post_tick_callback(old)
@@ -721,16 +741,18 @@ def pie_test(seconds=22, watch=True, **watch_kw):
     return f'PIE {seconds}s'
 
 
-async def pie_log(pattern=r'MonWatch|MeleeTrace\] End|HitDbg|Error', n=300, last=60):
-    """Log lines since the last '[PieTest] start', matching `pattern`, shortened
-    (no date, no category prefix, no 'BP_ThirdPersonCharacter_'). Returns at most `last` lines."""
+async def pie_log(pattern=None, n=300, last=60):
+    """Log lines since the last '[PieTest] start', matching `pattern` (PIE_LOG_PATTERN by default),
+    shortened (no date, no category prefix, no CHARACTER_CLASS prefix). Returns at most `last` lines."""
     import re
-    ls = await log(pattern=r'\[PieTest\] start|' + pattern, n=n, chars=240)
+    ls = await log(pattern=r'\[PieTest\] start|' + (pattern or PIE_LOG_PATTERN), n=n, chars=240)
     idx = max([i for i, l in enumerate(ls) if '[PieTest] start' in l] or [0])
     out = []
     for l in ls[idx + 1:]:
         l = re.sub(r'^\[\d{4}\.\d\d\.\d\d-\d\d\.\d\d\.(\d\d:\d{3})\]\[\s*\d+\]', r'\1 ', l)
-        l = re.sub(r'Log\w+: (Warning: |Display: )?', '', l).replace('BP_ThirdPersonCharacter_', '')
+        l = re.sub(r'Log\w+: (Warning: |Display: )?', '', l)
+        if CHARACTER_CLASS:
+            l = l.replace(CHARACTER_CLASS + '_', '')
         out.append(l[:160])
     return out[-last:]
 
@@ -810,8 +832,6 @@ def delete_folder(folder, max_assets=200, batch=25):
 
 
 # ---------- scripted PIE tests and input mappings ----------
-
-INPUT_ACTIONS = '/Game/Input/Actions/'   # folder of the IA_* assets
 
 
 class ProbeCtx:
@@ -991,3 +1011,65 @@ def map_keys(rows):
         if not save(imc):
             out['save ' + imc] = 'FAILED'
     return out
+
+
+def trail_shots(cases, out_dir, size=800, width=800.0):
+    """Sync. Render weapon trails next to the weapon mesh without PIE: each Niagara trail is moved in
+    a straight line with advance_simulation and shot to out_dir/m_<name>.png (orthographic, black sky).
+    cases: [(name, niagara, scale, comp_z, mesh, mesh_z, mesh_scale)] in weapon Blueprint space.
+    In the image the weapon's +Z points down, 1 px = width/size cm, actor origin = image centre.
+    First call after loading a system can give an empty shot (still compiling): run it twice."""
+    import unreal
+    les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+    if les.is_in_play_in_editor():
+        return 'PIE running'
+    eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+    base = unreal.Vector(0, 0, 60000)
+    made, res = [], []
+    try:
+        cam = eas.spawn_actor_from_class(unreal.SceneCapture2D, base + unreal.Vector(0, 0, -600), unreal.Rotator(roll=0, pitch=90, yaw=0), True)
+        made.append(cam)
+        cc = cam.capture_component2d
+        rt = unreal.RenderingLibrary.create_render_target2d(world, size, size, unreal.TextureRenderTargetFormat.RTF_RGBA8_SRGB)
+        cc.set_editor_property('texture_target', rt)
+        cc.set_editor_property('projection_type', unreal.CameraProjectionMode.ORTHOGRAPHIC)
+        cc.set_editor_property('ortho_width', width)
+        cc.set_editor_property('capture_every_frame', False)
+        cc.set_editor_property('capture_on_movement', False)
+        cc.set_editor_property('capture_source', unreal.SceneCaptureSource.SCS_FINAL_COLOR_LDR)
+        cc.set_editor_property('primitive_render_mode', unreal.SceneCapturePrimitiveRenderMode.PRM_USE_SHOW_ONLY_LIST)
+        R = unreal.Rotator(roll=0, pitch=-90, yaw=0)      # local Z -> world X
+        up = R.get_up_vector()
+        res.append(('up', [round(v, 2) for v in up.to_tuple()]))
+        for name, ns, sc, cz, mesh, mz, ms in cases:
+            a = eas.spawn_actor_from_class(unreal.NiagaraActor, base, R, True)
+            made.append(a)
+            c = a.niagara_component
+            c.set_asset(unreal.load_asset(ns))
+            a.set_actor_scale3d(unreal.Vector(sc, sc, sc))
+            c.set_force_solo(True)
+            p = lambda y, z: base + up * z + unreal.Vector(0, y, 0)
+            a.set_actor_location(p(-250, cz), False, True)
+            c.activate(True)
+            for i in range(19):
+                a.set_actor_location(p(-250 + 25 * i, cz), False, True)
+                c.advance_simulation(1, 1 / 60.)
+            sw = eas.spawn_actor_from_object(unreal.load_asset(mesh), p(205, mz), unreal.MathLibrary.compose_rotators(unreal.Rotator(roll=180, pitch=0, yaw=0), R), True)
+            made.append(sw)
+            sw.set_actor_scale3d(unreal.Vector(ms, ms, ms))
+            cc.clear_show_only_components()
+            cc.show_only_actor_components(a)
+            cc.show_only_actor_components(sw)
+            cc.capture_scene()
+            cc.capture_scene()
+            unreal.RenderingLibrary.export_render_target(world, rt, out_dir, 'm_' + name + '.png')
+            b = [round(v, 1) for v in (sw.get_actor_bounds(False)[0] - base).to_tuple()]
+            res.append((name, 'sword center', b))
+            for x in (a, sw):
+                eas.destroy_actor(x)
+                made.remove(x)
+    finally:
+        for m in made:
+            eas.destroy_actor(m)
+    return res

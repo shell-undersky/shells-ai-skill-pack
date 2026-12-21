@@ -11,7 +11,7 @@ Project-specific facts (asset folders, main Blueprints, the docs map) belong in 
 
 ## 0. Setup: the helper module
 
-The batching below needs `claude_bp.py` in the project's `Content/Python/` (that folder is on the editor's Python `sys.path`). If `Content/Python/claude_bp.py` is missing, copy `templates/claude_bp.py` from this plugin (two folders up from this skill's base directory) into it, after asking the user. The project copy is the one the editor runs: add project helpers there, and port generic ones back to the plugin's template.
+The batching below needs `claude_bp.py` in the project's `Content/Python/` (that folder is on the editor's Python `sys.path`). If `Content/Python/claude_bp.py` is missing, copy `templates/claude_bp.py` from this plugin (two folders up from this skill's base directory) into it, after asking the user. The project copy is the one the editor runs: add project helpers there, and port generic ones back to the plugin's template. After copying, fill in the **project settings** at the top of the file (character class, Input Actions folder, melee trace notify, log pattern) from the project's `CLAUDE.md` or assets; when updating a project copy from the template, keep that block and the project's own helpers.
 
 ## 1. Batch first: one script instead of many calls
 
