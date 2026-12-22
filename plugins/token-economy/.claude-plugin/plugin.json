@@ -1,6 +1,6 @@
 {
   "name": "token-economy",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Token-economy rules injected at session start, plus a token-review skill that measures where a task's tokens went.",
   "author": { "name": "shell-undersky" },
   "repository": "https://github.com/shell-undersky/shells-ai-skill-pack",

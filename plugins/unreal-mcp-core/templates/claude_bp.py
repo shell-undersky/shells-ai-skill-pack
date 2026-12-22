@@ -312,6 +312,40 @@ async def dsl_write(bp_pkg, dsl_file, scope='EventGraph', do_save=True, strict=F
     return res
 
 
+async def bt_tree(bt_path):
+    """Behavior Tree as indented lines, in execution order: node, name, Blackboard key, wait / radius, abort mode;
+    [dec] = decorator, [svc] = service. The printed node name + tree path is the object to edit:
+    set_props('<bt object path>:BTDecorator_Blackboard_0', {'flowAbortMode': 'Self'}), then save()."""
+    import unreal
+    B = 'AIModuleToolset.BehaviorTreeToolset.'
+    out = []
+
+    async def line(n, d, mark=''):
+        p = _path(await _call(B + 'GetNodeInstance', node=n))
+        o = unreal.load_object(None, p) if p else None
+        s = _short(p)
+        for a in ('node_name', 'blackboard_key', 'flow_abort_mode', 'basic_operation', 'wait_time', 'random_deviation',
+                  'acceptable_radius', 'ability_tags_ai'):
+            try:
+                v = o.get_editor_property(a)
+            except Exception:
+                continue
+            s += f" {a}={v.export_text() if hasattr(v, 'export_text') else getattr(v, 'name', v)}"
+        out.append('  ' * d + mark + s[:260])
+
+    async def walk(n, d):
+        await line(n, d)
+        for x in await _call(B + 'GetDecoratorGraphNodes', owner=n):
+            await line(x, d, '[dec] ')
+        for x in await _call(B + 'GetServiceGraphNodes', owner=n):
+            await line(x, d, '[svc] ')
+        for x in await _call(B + 'GetChildGraphNodes', parent=n):
+            await walk(x, d + 1)
+
+    await walk(await _call(B + 'GetRootGraphNode', behaviorTree=_ref(_obj(bt_path))), 0)
+    return '\n'.join(out)
+
+
 # ---------- loose nodes (skill bp-node-cleanup) ----------
 
 _LOOSE_ROOTS = ('K2Node_FunctionEntry', 'K2Node_FunctionResult', 'K2Node_Tunnel', 'AnimGraphNode_Root',
