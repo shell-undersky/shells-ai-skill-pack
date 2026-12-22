@@ -1075,17 +1075,51 @@ def trail_shots(cases, out_dir, size=800, width=800.0):
     return res
 
 
+def import_textures(files, folder, max_size=0):
+    """Sync. files = {asset name: (png path, 'color' | 'normal' | 'masks')}. Imports, sets compression/sRGB, saves and
+    RELOADS the packages: a texture whose settings were changed right after import kept the 32x32 checker
+    placeholder in the level although its settings and the material read back correct."""
+    import unreal
+    C = unreal.TextureCompressionSettings
+    kinds = {'color': (C.TC_DEFAULT, True), 'normal': (C.TC_NORMALMAP, False), 'masks': (C.TC_MASKS, False)}
+    pk = []
+    for name, (path, kind) in files.items():
+        t = unreal.AssetImportTask()
+        t.filename, t.destination_path, t.destination_name = path, folder, name
+        t.automated = t.replace_existing = True
+        unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([t])
+        a = unreal.load_asset(f'{folder}/{name}')
+        if not a:
+            raise RuntimeError('import_textures: nothing imported from ' + path)
+        a.set_editor_property('compression_settings', kinds[kind][0])
+        a.set_editor_property('srgb', kinds[kind][1])
+        if max_size:
+            a.set_editor_property('max_texture_size', max_size)
+        save(f'{folder}/{name}')
+        pk.append(a.get_outermost())
+    unreal.EditorLoadingAndSavingUtils.reload_packages(pk)
+    return [f'{folder}/{n}' for n in files]
+
+
 def shots(cams, out_dir, frames=40, size=(1280, 720)):
     """Sync. Level screenshots that work while the editor window has NO focus (take_high_res_screenshot doesn't).
     cams = [(name, (x, y, z), (pitch, yaw)), ...] -> out_dir/<name>.png. Returns at once; the capture runs on
     editor ticks and logs '[Shots] done'. Collect in the same message with scripts/shots_sheet.py of the skill.
-    `frames` captures per camera let Lumen/exposure settle. Colours are paler than in the viewport."""
+    `frames` captures per camera let Lumen/exposure settle. Colours are paler than in the viewport.
+    Old PNGs with the same names are removed first; a call made while shots are running is queued."""
     import builtins, os, unreal
     os.makedirs(out_dir, exist_ok=True)
+    for name, _, _ in cams:
+        f = os.path.join(out_dir, name + '.png')
+        if os.path.exists(f):
+            os.remove(f)
     world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
     eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    if not hasattr(builtins, '_claude_shots_queue'):
+        builtins._claude_shots_queue = []
     if getattr(builtins, '_claude_shots', None):
-        return 'shots already running'
+        builtins._claude_shots_queue.append((cams, out_dir, frames, size))
+        return f'queued, {len(cams)} shots after the running ones'
     rt = unreal.RenderingLibrary.create_render_target2d(world, size[0], size[1], unreal.TextureRenderTargetFormat.RTF_RGBA8_SRGB)
     cam = eas.spawn_actor_from_class(unreal.SceneCapture2D, unreal.Vector(0, 0, 0), unreal.Rotator(), True)  # transient
     c = cam.capture_component2d
@@ -1100,6 +1134,8 @@ def shots(cams, out_dir, frames=40, size=(1280, 720)):
         builtins._claude_shots = None
         eas.destroy_actor(cam)
         unreal.log('[Shots] ' + msg)
+        if builtins._claude_shots_queue:
+            shots(*builtins._claude_shots_queue.pop(0))
 
     def tick(dt):
         try:

@@ -1,6 +1,6 @@
 {
   "name": "unreal-mcp-core",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "Drive the open Unreal Editor through UE 5.9's native MCP server (unreal-mcp): call format, batching with claude_bp.py, verified capabilities and gotchas.",
   "author": { "name": "shell-undersky" },
   "repository": "https://github.com/shell-undersky/shells-ai-skill-pack",
