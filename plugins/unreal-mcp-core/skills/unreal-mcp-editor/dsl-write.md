@@ -26,3 +26,5 @@ Rules and traps:
 - To change one expression inside a big event: read the event, cut the balanced `(...)` after a known prefix in Python, wrap it, write only that event back; keep the original text in a file for rollback and compare handler counts after.
 - Text from `Read` does not always write back: a `(select … :!type "AnimMontage Object Reference")` was refused (`type-meta-not-applicable`) on one ability and accepted on its copy (2026-12-21). For a small change edit pins or links instead.
 - Bind names are unique per event, nested handlers included: `_asynctaskproxy` twice gives `duplicate-bind-name`.
+- Comparing an enum returned by a node with `==` takes its **number**, not its name: `"ECR_Block"` was refused (`pin-value-rejected`), `2` works. An enum name as a node's own argument (`"ECC_Pawn"`) is fine.
+- When a PIE test follows the write in the same script, call `h.dsl_write(..., strict=True)`: without it a refused write only returns an error and the test runs on the old graph (one lost run, 2026-12-22).

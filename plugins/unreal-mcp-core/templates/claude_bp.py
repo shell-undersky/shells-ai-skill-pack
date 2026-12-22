@@ -285,22 +285,28 @@ async def schemas(bp_pkg, node_types, chars=700):
     return out
 
 
-async def dsl_write(bp_pkg, dsl_file, scope='EventGraph', do_save=True):
+async def dsl_write(bp_pkg, dsl_file, scope='EventGraph', do_save=True, strict=False):
     """Apply a DSL document from a file (BlueprintDslToolset.Write), compile, and save only
     if the compile is clean. Returns a short dict: write warnings / error text, compile result.
     A failed Write changes nothing. bp_pkg: package path (/Game/.../GA_X).
     Writes upsert: only the events/functions in the text are replaced, the rest is kept.
     A (fn X ...) needs an existing graph X: create it first with add_functions(); write
-    functions with scope='' (the whole Blueprint)."""
+    functions with scope='' (the whole Blueprint).
+    strict=True raises on a refused write or a compile error: use it when a PIE test follows in the same
+    script, otherwise the test runs on the old graph."""
     src = open(dsl_file, encoding='utf-8').read()
     try:
         r = await _call(DSL + 'Write', assetPath=bp_pkg, scope=scope, dsl=src)
     except Exception as e:
+        if strict:
+            raise RuntimeError('dsl_write refused: ' + str(e)[:2500])
         return {'error': str(e)[:2500]}
     name = bp_pkg.rsplit('/', 1)[-1]
     # Write upserts per entry: every untouched event/function yields a 'kept (writes upsert)' warning; drop that noise.
     warns = [w for w in (r.get('warnings') or []) if 'writes upsert' not in w]
     res = {'warnings': warns, 'compile': await compile(bp_pkg + '.' + name)}
+    if strict and res['compile']:
+        raise RuntimeError('dsl_write compile: ' + str(res['compile'])[:2500])
     if do_save and not res['compile']:
         res['saved'] = save(bp_pkg)
     return res
@@ -901,6 +907,19 @@ class ProbeCtx:
         import math
         a, b = self.pawn.get_actor_location(), actor.get_actor_location()
         return math.hypot(a.x - b.x, a.y - b.y)
+
+    def over(self, actor, up=450.0, off=10.0):
+        """Put the player `up` cm above an actor, `off` cm to its side (landing and air-attack tests)."""
+        import unreal
+        q = actor.get_actor_location()
+        self.pawn.set_actor_location(unreal.Vector(q.x, q.y + off, q.z + up), False, True)
+
+    def state(self, actor):
+        """One log line about the player relative to an actor: height, distance, velocity, movement mode, montage."""
+        p, v = self.pawn, self.pawn.get_velocity()
+        dz = p.get_actor_location().z - actor.get_actor_location().z
+        mode = str(p.character_movement.movement_mode).split('.')[-1].split(':')[0].strip('<> ')
+        return f'dz={dz:.0f} dist={self.dist(actor):.0f} v=({v.x:.0f},{v.y:.0f},{v.z:.0f}) {mode} {self.montage()}'
 
     def summon(self, cls):
         """Spawn a class ('/Game/.../BP_X.BP_X_C'); find it with others('BP_X') in the next step."""
