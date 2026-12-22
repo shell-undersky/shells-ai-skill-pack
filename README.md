@@ -4,7 +4,7 @@ Claude Code plugin marketplace **`shells-ai-skill-pack`**: project-agnostic skil
 
 | Plugin | Contents |
 |---|---|
-| `unreal-mcp-core` | skill `unreal-mcp-editor` (call format, batching, verified capabilities, gotchas, `dsl-write.md`), the `unreal-mcp` server (`http://127.0.0.1:8000/mcp`), `templates/claude_bp.py` helper module |
+| `unreal-mcp-core` | skill `unreal-mcp-editor` (call format, batching, verified capabilities, gotchas, `dsl-write.md`), skill `bp-node-cleanup` (find and remove loose Blueprint nodes), the `unreal-mcp` server (`http://127.0.0.1:8000/mcp`), `templates/claude_bp.py` helper module |
 | `unreal-gas` | skill `gas-ability-audit` — trace GameplayAbilities/Effects through unreal-mcp |
 | `ue-doc-sync` | skills `bp-doc-sync` — keep `docs/` current; the topic → file map comes from the project's `CLAUDE.md`; `tdd-writer` — find implemented mechanics, confirm an outline, write a TDD section per mechanic |
 | `universal-skills` | project-agnostic: skill `session-start` (+ agent), command `/new-session`, skill `session-release-notes` (+ `collect_sessions.py`) — release notes from the work of all sessions for today, yesterday or a period; skill `notes-to-plugin` — move a project's local auto-memory notes into its plugin's `notes/notes.md` (SessionStart hook, marker = text from the project's `CLAUDE.md` first line in `notes/marker.txt`), or set that up in a new plugin |

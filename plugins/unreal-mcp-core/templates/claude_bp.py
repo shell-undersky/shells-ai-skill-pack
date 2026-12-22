@@ -312,6 +312,229 @@ async def dsl_write(bp_pkg, dsl_file, scope='EventGraph', do_save=True, strict=F
     return res
 
 
+# ---------- loose nodes (skill bp-node-cleanup) ----------
+
+_LOOSE_ROOTS = ('K2Node_FunctionEntry', 'K2Node_FunctionResult', 'K2Node_Tunnel', 'AnimGraphNode_Root',
+                'AnimGraphNode_StateResult', 'AnimGraphNode_TransitionResult', 'AnimGraphNode_CustomTransitionResult',
+                'AnimGraphNode_SaveCachedPose', 'AnimStateEntryNode', 'AnimStateNode', 'AnimStateTransitionNode',
+                'AnimStateConduitNode', 'AnimStateAliasNode')
+
+
+def _loose_name(n):
+    return _short(_path(n['node']))
+
+
+def _loose_split(infos):
+    """Split GetNodeInfos output into live and dead node names.
+    Live: every event / function entry / macro tunnel, all nodes reached from them along exec wires, and the pure
+    nodes that feed a live node. Everything else never runs. Also returns reads: live nodes whose data input comes
+    from an exec node that never runs (a wire lost by mistake, not a remnant)."""
+    by = {_loose_name(n): n for n in infos}
+    links = lambda p: [_short(_path(c['node'])) for c in p.get('connectedPins') or []]
+    ex = lambda n, side: [p for p in n.get(side) or [] if p.get('typeId') == 'Exec']
+    comments = {k for k in by if k.startswith('EdGraphNode_Comment')}
+    live, todo = set(), []
+    for k, n in by.items():
+        if k in comments:
+            continue
+        # an exec output with no exec input = an event of any kind (input action, custom, component, ...)
+        # an anim node with inputs and no outputs = a pose/transition result or a cached pose, whatever its name
+        if (k.startswith(_LOOSE_ROOTS) or (ex(n, 'outputPins') and not ex(n, 'inputPins'))
+                or (k.startswith('AnimGraphNode_') and n.get('inputPins') and not n.get('outputPins'))):
+            live.add(k)
+            todo.append(k)
+    reads = []
+    while todo:
+        k = todo.pop()
+        n = by[k]
+        nxt = [x for p in ex(n, 'outputPins') for x in links(p)]
+        for p in n.get('inputPins') or []:
+            if p.get('typeId') == 'Exec':
+                continue
+            for x in links(p):
+                if x in by and not (ex(by[x], 'inputPins') or ex(by[x], 'outputPins')):
+                    nxt.append(x)
+                elif x in by:
+                    reads.append((k, p['name'], x))
+        for x in nxt:
+            if x in by and x not in live:
+                live.add(x)
+                todo.append(x)
+    dead = set(by) - live - comments
+    return by, live, dead, comments, sorted({r for r in reads if r[2] in dead})
+
+
+def _loose_print(infos, live):
+    """Fingerprint of the live part of a graph: pins, values and wires between live nodes."""
+    out = {}
+    for n in infos:
+        k = _loose_name(n)
+        if k in live:
+            out[k] = [(side, p['name'], p.get('typeId'), p.get('value'),
+                       sorted((_short(_path(c['node'])), c['indexId']) for c in p.get('connectedPins') or []
+                              if _short(_path(c['node'])) in live))
+                      for side in ('inputPins', 'outputPins') for p in n.get(side) or []]
+    return out
+
+
+def bp_list(root='/Game/', exclude=()):
+    """Object paths of every Blueprint under root, sorted. Subclasses are included on purpose: abilities made by the
+    GA factory are GameplayAbilityBlueprint assets and a search for the class Blueprint alone misses them. Sync."""
+    import unreal
+    ar = unreal.AssetRegistryHelpers.get_asset_registry()
+    found = ar.get_assets_by_class(unreal.TopLevelAssetPath('/Script/Engine', 'Blueprint'), True) or []
+    ps = {str(a.package_name) for a in found}
+    return sorted(_obj(p) for p in ps if p.startswith(root) and not p.startswith(tuple(exclude) or ('//',)))
+
+
+def _event_compiled(bp_path, n):
+    """True when an event node is really compiled into the class, False for the greyed-out placeholder
+    (BeginPlay / Tick / Overlap of a new Blueprint), which costs nothing."""
+    import re
+    import unreal
+    name = re.split(r'[.| ]', n.get('reference') or '')[-1]
+    return bool(name) and unreal.find_object(None, f'{bp_path}_C:{name}') is not None
+
+
+def _loose_label(n):
+    d = (n.get('description') or '').split('\n')[0].strip()
+    r = (n.get('reference') or '').rsplit('/', 1)[-1]
+    vals = [f"{p['name']}={p['value']}" for p in n.get('inputPins') or []
+            if p.get('value') and not p.get('connectedPins') and p['name'] not in ('self', 'WorldContextObject')]
+    return f"{_loose_name(n)} [{d[:60]} | {r[:60]}]" + (' ' + ', '.join(vals)[:90] if vals else '')
+
+
+async def _graph_infos(graph_path, chunk=60):
+    found = await _call(BT + 'FindNodes', graph=_ref(graph_path), title='')
+    infos = []
+    for i in range(0, len(found), chunk):
+        infos += await _call(BT + 'GetNodeInfos', nodes=found[i:i + chunk])
+    return infos
+
+
+async def loose_nodes(bp_path):
+    """Read only. Nodes of a Blueprint that never run, per graph, grouped by wires:
+    {graph: {'total', 'dead': [[label, ...] per group], 'reads': [...], 'empty': events with nothing attached,
+    'comments': [...] comment boxes, only in graphs that have dead nodes}}. Clean graphs are left out."""
+    bp_path = _obj(bp_path)
+    res = {}
+    for g in await graphs(bp_path):
+        infos = await _graph_infos(graph(bp_path, g))
+        by, live, dead, comments, reads = _loose_split(infos)
+        near = {k: {_short(_path(c['node'])) for s in ('inputPins', 'outputPins') for p in by[k].get(s) or []
+                    for c in p.get('connectedPins') or []} for k in by}
+        groups, left = [], set(dead)
+        while left:
+            grp, todo = [], [left.pop()]
+            while todo:
+                k = todo.pop()
+                grp.append(k)
+                for x in near[k] & left:
+                    left.discard(x)
+                    todo.append(x)
+            live_near = sorted({x for k in grp for x in near[k] & live})
+            groups.append([_loose_label(by[k]) for k in sorted(grp)] + (['-> live: ' + ', '.join(live_near)] if live_near else []))
+        empty = [('COMPILED ' if _event_compiled(bp_path, by[k]) else 'placeholder ') + _loose_label(by[k]) for k in sorted(live) if not near[k] and not k.startswith(_LOOSE_ROOTS)]
+        item = {'total': len(by)}
+        if groups:
+            item['dead'] = sorted(groups, key=len, reverse=True)
+            if comments:
+                item['comments'] = [_loose_label(by[k]) for k in sorted(comments)]
+        if reads:
+            item['reads'] = reads
+        if empty:
+            item['empty'] = empty
+        if len(item) > 1:
+            res[g] = item
+    return res
+
+
+async def uncalled(bp_paths, extra=()):
+    """Read only. Custom events and own functions that nothing in bp_paths calls: {bp: [names]}. Candidates only:
+    C++, level Blueprints, Sequencer, widget bindings and assets outside bp_paths are not searched.
+    A call counts when any node refers to '.Name' or has a pin value / wire using it (timers by name, delegates)."""
+    import re
+    own, used = {}, {}
+    for bp in bp_paths:
+        bp = _obj(bp)
+        for g in await graphs(bp):
+            for n in await _graph_infos(graph(bp, g)):
+                k, ref = _loose_name(n), n.get('reference') or ''
+                wired_delegate = any(p.get('typeId') != 'Exec' and p.get('connectedPins') for p in n.get('outputPins') or [])
+                if k.startswith('K2Node_CustomEvent'):
+                    if not wired_delegate:
+                        own.setdefault(bp, {})[re.split(r'[.| ]', ref)[-1]] = f'{g}:{k}'
+                    continue
+                if k.startswith('K2Node_FunctionEntry'):
+                    own.setdefault(bp, {})[g] = g
+                    continue
+                if k.startswith('EdGraphNode_Comment'):
+                    continue
+                words = [re.split(r'[.| ]', ref)[-1]] + [p.get('value') or '' for p in n.get('inputPins') or []]
+                words.append((n.get('description') or '').split('\n')[0])
+                for w in words:
+                    used.setdefault(w.replace(' ', '').lower(), set()).add((bp, g))
+    skip = {'userconstructionscript'} | {e.lower() for e in extra}
+    res = {}
+    for bp, names in own.items():
+        c = [f'{n} ({where})' for n, where in names.items()
+             if n.lower() not in skip and not (used.get(n.replace(' ', '').lower(), set()) - {(bp, n)})]
+        if c:
+            res[bp] = c
+    return res
+
+
+async def clean_loose(bp_path, keep=(), also=(), do_save=False):
+    """Delete the nodes loose_nodes() reports as dead, compile, and save only if the live part of every graph is
+    unchanged and the compile result is not worse than before. keep: node names (or 'Graph:Node') to leave.
+    also: empty compiled events to delete too, only when no parent class implements them (an empty override mutes it).
+    For several Blueprints in one script keep do_save=False and save them all at the end.
+    Skips graphs with 'reads': a live node takes data from a dead one there, look at it by hand.
+    Raises on a mismatch. Node deletions are NOT rolled back by a failed script (seen 2026-12-22): the Blueprint
+    stays changed in memory, so don't save it; restore it with EditorLoadingAndSavingUtils.reload_packages."""
+    bp_path = _obj(bp_path)
+    before_c = await compile(bp_path)
+    before, gone, skipped = {}, {}, []
+    # read everything first: deleting a collapsed node takes its inner graph with it
+    scan = [(g, await _graph_infos(graph(bp_path, g))) for g in await graphs(bp_path)]
+    inside = []
+    for g, infos in sorted(scan, key=lambda x: x[0].count('.')):
+        if g.startswith(tuple(inside) or ('//',)):
+            continue
+        by, live, dead, _, reads = _loose_split(infos)
+        extra = {k for k in live if k in also or f'{g}:{k}' in also}
+        linked = [k for k in extra if any(p.get('connectedPins') for s in ('inputPins', 'outputPins') for p in by[k].get(s) or [])]
+        if linked:
+            raise RuntimeError(f'{bp_path}:{g}: not empty: {linked}')
+        live, dead = live - extra, dead | extra
+        names = [k for k in sorted(dead) if k not in keep and f'{g}:{k}' not in keep]
+        if not names:
+            continue
+        if reads:
+            skipped.append(g)
+            continue
+        before[g] = (live, _loose_print(infos, live))
+        inside += [f'{g}.{k}.' for k in names if k.startswith('K2Node_Composite')]
+        await delete([_path(by[k]['node']) for k in names])
+        gone[g] = len(names)
+    if not gone:
+        return {'deleted': {}, 'skipped': skipped}
+    after_c = await compile(bp_path)
+    if len(after_c or []) > len(before_c or []):
+        raise RuntimeError(f'{bp_path}: compile got worse: {str(after_c)[:1500]}')
+    for g, (live, old) in before.items():
+        new = _loose_print(await _graph_infos(graph(bp_path, g)), live)
+        diff = [k for k in old if old[k] != new.get(k)]
+        if diff:
+            raise RuntimeError(f'{bp_path}:{g}: live nodes changed: {diff[:10]}')
+    res = {'deleted': gone, 'compile': after_c}
+    if skipped:
+        res['skipped'] = skipped
+    if do_save:
+        res['saved'] = save(bp_path)
+    return res
+
+
 # ---------- sync helpers (no MCP round trip; plain unreal Python API) ----------
 
 def cdo_obj(bp_path):
