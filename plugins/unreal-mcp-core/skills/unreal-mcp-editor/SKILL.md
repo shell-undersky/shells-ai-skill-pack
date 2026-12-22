@@ -142,7 +142,17 @@ So: no need to move GAS logic to C++ because of tooling, and no need to ask the 
 - **Copying actor transforms:** export quaternions at full precision and set `transform.rotation = quat`. Rounded to 4 digits and passed through `quat.rotator()`, pieces pitched by 90° turn the wrong way (roofs moved off their buildings).
 - **Instanced foliage:** a wind material that uses `ObjectPositionWS` moves instances by their distance from the component's origin, so trees float. Set `evaluate_world_position_offset` to False on the HISM or split it into small components. Check at least two moments in time: the offset oscillates.
 - Trees bare from ~150 m while near ones are fine: the leaf mask vanishes in lower mips. Neither Nanite nor `do_scale_mips_for_alpha_coverage` fixed it; `TMGS_NO_MIPMAPS` on a copy of the texture did.
-- `MaterialEditingLibrary.get_used_textures` takes a Material, not a MaterialInstance.
+- `MaterialEditingLibrary.get_used_textures` takes a Material, not a MaterialInstance. For an instance read `mi.get_editor_property('texture_parameter_values')`. Check the texture's name before using it: `MI_Concrete_Ground_Tiles_A` holds plain concrete, no tiles.
+
+### Generated meshes, materials and level travel (2026-12-22, building a city from map data)
+
+- **Many meshes from one .glb** (400 in one import): `InterchangeManager.import_asset(folder, source, ImportAssetParameters)` with an `InterchangeGenericAssetsPipeline` in `override_pipelines` (`mesh_pipeline.build_nanite`, `material_pipeline.import_materials=False`; slot names still come from the glb materials). Working example: BansheeScream `Content/Python/build_pancevo.py`.
+- Re-importing such a .glb did **not** replace existing meshes, `replace_existing` included. Delete the mesh first with another level open. A .glb with a single mesh is imported under the **file name**, not the mesh name: rename it.
+- PNG pixels with alpha 0 most likely get their RGB repainted on import (a mask was unreadable until alpha was raised; the cause was not isolated). In a packed RGBA mask keep alpha above 0 everywhere (e.g. 128..255) and remap it in the material.
+- `connect_material_expressions` returns False on a wrong pin name: check it and print `get_material_expression_input_names(e)`. The Noise position pin is not called `Position`: pass `''` (first input).
+- A Blueprint variable can't hold a World soft reference through `AddVariable`; use a `Name` with the full map path and `GameplayStatics.OpenLevel`.
+- DSL: write members as `` `self.X` `` everywhere, also in `(set `self.X` true)`; a bare name fails. An `if` body takes several statements directly, no `(seq ...)`.
+- `h.pie_probe` is for one world. To test level travel, use a slate tick that re-reads `UnrealEditorSubsystem.get_game_world()` every frame and logs world name + pawn position.
 
 ## 5. Safety
 

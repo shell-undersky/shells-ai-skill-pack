@@ -26,6 +26,7 @@ Keep every read as small as the question needs, and spend the expensive model on
 ## Tool output
 
 - Archives and asset packs: never print `unzip -l` whole (one pack listing cost ~25k chars). Group with Python `zipfile`: file count and size per folder, then names only for the folder in question.
+- Same for a project's asset folders: list folder names and counts first, then grep names for what you need. Printing every material, texture and mesh name of two packs cost 22k chars plus 11k for prop sizes (2026-12-22), and most of it was never used.
 - Quiet git output: `git merge -q`, `git commit -q`, `git log --oneline -N`; a plain merge once printed ~29k chars.
 - Return only what answers the question from a script: names, counts, one line per item — not raw dicts.
 - Don't paste large tool output back to the user — summarise.
