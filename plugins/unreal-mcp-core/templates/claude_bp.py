@@ -896,6 +896,30 @@ class ProbeCtx:
                 k.destroy_actor()
         return len(gone)
 
+    def dist(self, actor):
+        """Horizontal distance between the pawn's and the actor's centres (cm)."""
+        import math
+        a, b = self.pawn.get_actor_location(), actor.get_actor_location()
+        return math.hypot(a.x - b.x, a.y - b.y)
+
+    def summon(self, cls):
+        """Spawn a class ('/Game/.../BP_X.BP_X_C'); find it with others('BP_X') in the next step."""
+        import unreal
+        unreal.SystemLibrary.execute_console_command(self.world, 'summon ' + cls, self.pc)
+
+    def place(self, actor, dist=250.0, up=25.0, ai=None):
+        """Put an actor `dist` cm in front of the pawn, facing it. ai=False removes its controller
+        (passive target), ai=True gives it one if missing, None leaves it."""
+        import math, unreal
+        f, p = self.pawn.get_actor_forward_vector(), self.pawn.get_actor_location()
+        actor.set_actor_location(unreal.Vector(p.x + f.x * dist, p.y + f.y * dist, p.z + up), False, True)
+        actor.set_actor_rotation(unreal.Rotator(0, 0, math.degrees(math.atan2(-f.y, -f.x))), True)
+        k = actor.get_controller()
+        if ai is False and k:
+            k.destroy_actor()
+        elif ai and not k:
+            actor.spawn_default_controller()
+
     def face(self, actor, side=0.0, pitch=-10.0):
         """Turn the camera to an actor; side=80 looks at the pair from the side (good for shots)."""
         import unreal
